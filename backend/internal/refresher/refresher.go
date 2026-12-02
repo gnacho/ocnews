@@ -180,5 +180,5 @@ func jitter(d time.Duration, frac float64) time.Duration {
 		return d
 	}
 	delta := float64(d) * frac
-	return time.Duration(float64(d) + (rand.Float64()*2-1)*delta)
+	return time.Duration(float64(d) + (rand.Float64()*2-1)*delta) // #nosec G404 -- jitter de scheduling, no es seguridad
 }

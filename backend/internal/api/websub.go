@@ -2,7 +2,7 @@ package api
 
 import (
 	"crypto/hmac"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- WebSub exige HMAC-SHA1 en X-Hub-Signature
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -49,7 +49,7 @@ func (s *Server) websubVerify(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	//nolint:gosec // el challenge del protocolo WebSub se devuelve como texto
 	// plano (no HTML); el valor lo genera el hub y no se renderiza en ningún navegador.
-	_, _ = w.Write([]byte(q.Get("hub.challenge")))
+	_, _ = w.Write([]byte(q.Get("hub.challenge"))) // #nosec G705 -- text/plain, el challenge no se renderiza como HTML
 }
 
 // websubDelivery: POST del hub con un feed actualizado. Verifica la firma e

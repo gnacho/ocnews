@@ -4,7 +4,7 @@ package feed
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- md5 para dedupe y claves de cluster
 	"errors"
 	"fmt"
 	"io"
@@ -191,7 +191,7 @@ func clusterKey(ni store.NewItem) string {
 	if len(body) > 300 {
 		body = body[:300]
 	}
-	sum := md5.Sum([]byte(title + "\x00" + body))
+	sum := md5.Sum([]byte(title + "\x00" + body)) // #nosec G401 -- md5 como clave de cluster, no criptografia
 	return fmt.Sprintf("%x", sum)
 }
 
@@ -260,7 +260,7 @@ func mediaExt(it *gofeed.Item, name, attr string) (string, bool) {
 }
 
 func hashGUID(guid string) string {
-	sum := md5.Sum([]byte(guid))
+	sum := md5.Sum([]byte(guid)) // #nosec G401 -- md5 como hash de guid, no criptografia
 	return fmt.Sprintf("%x", sum)
 }
 
@@ -270,7 +270,7 @@ func fingerprint(ni store.NewItem) string {
 	if ni.EnclosureLink != nil {
 		enc = *ni.EnclosureLink
 	}
-	sum := md5.Sum([]byte(ni.Title + "\x00" + ni.Body + "\x00" + ni.URL + "\x00" + enc))
+	sum := md5.Sum([]byte(ni.Title + "\x00" + ni.Body + "\x00" + ni.URL + "\x00" + enc)) // #nosec G401 -- md5 como fingerprint de dedupe, no criptografia
 	return fmt.Sprintf("%x", sum)
 }
 

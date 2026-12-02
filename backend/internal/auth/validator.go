@@ -111,7 +111,7 @@ func (o *OpenCloudValidator) Validate(ctx context.Context, cred Credential) (*st
 		o.mu.Unlock()
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.URL+"/graph/v1.0/me", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.URL+"/graph/v1.0/me", nil) // #nosec G704 -- URL de config del servidor OpenCloud, cliente netguard
 	if err != nil {
 		return nil, false
 	}
@@ -120,7 +120,7 @@ func (o *OpenCloudValidator) Validate(ctx context.Context, cred Credential) (*st
 	} else {
 		req.SetBasicAuth(cred.Username, cred.Password)
 	}
-	resp, err := o.Client.Do(req)
+	resp, err := o.Client.Do(req) // #nosec G704 -- cliente netguard, bloquea IPs privadas y loopback
 	if err != nil {
 		o.Log.Warn("opencloud graph /me inalcanzable", "err", err)
 		return nil, false
