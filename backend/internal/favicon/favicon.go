@@ -5,7 +5,7 @@ package favicon
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- md5 solo como clave de cache de favicons
 	"fmt"
 	"io"
 	"log/slog"
@@ -40,7 +40,7 @@ func NewCache(dir string, log *slog.Logger) (*Cache, error) {
 
 // Hash devuelve el md5 hex de una URL de feed (identificador del endpoint).
 func Hash(feedURL string) string {
-	sum := md5.Sum([]byte(feedURL))
+	sum := md5.Sum([]byte(feedURL)) // #nosec G401 -- md5 como identificador de cache, no criptografia
 	return fmt.Sprintf("%x", sum)
 }
 
@@ -91,7 +91,7 @@ func (c *Cache) Has(hash string) bool {
 func (c *Cache) Serve(w http.ResponseWriter, hash string) {
 	for _, ext := range []string{".ico", ".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"} {
 		p := c.pathFor(hash + ext)
-		if b, err := os.ReadFile(p); err == nil {
+		if b, err := os.ReadFile(p); err == nil { // #nosec G304 -- nombre = md5 de una URL ya validada contra la BD
 			w.Header().Set("Content-Type", contentType(ext))
 			w.Header().Set("Cache-Control", "public, max-age=86400")
 			w.WriteHeader(http.StatusOK)

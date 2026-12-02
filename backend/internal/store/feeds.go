@@ -1,7 +1,7 @@
 package store
 
 import (
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- md5 como hash de guid, no criptografia
 	"database/sql"
 	"errors"
 	"fmt"
@@ -221,7 +221,7 @@ func (s *Store) RecordFeedError(feedID int64, msg string) {
 func (s *Store) ListDueFeeds(now int64, limit int) ([]Feed, error) {
 	q := feedSelect + ` WHERE f.next_update <= ? ORDER BY f.next_update`
 	if limit > 0 {
-		q += fmt.Sprintf(" LIMIT %d", limit)
+		q += fmt.Sprintf(" LIMIT %d", limit) // #nosec G202 -- %d sobre un int, sin entrada de usuario
 	}
 	rows, err := s.db.Query(q, now)
 	if err != nil {
@@ -409,6 +409,6 @@ func itemInsertSQL() string {
 }
 
 func md5Hex(s string) string {
-	sum := md5.Sum([]byte(s))
+	sum := md5.Sum([]byte(s)) // #nosec G401 -- md5 como hash de guid, no criptografia
 	return fmt.Sprintf("%x", sum)
 }

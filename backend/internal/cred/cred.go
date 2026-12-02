@@ -24,7 +24,7 @@ type Cipher struct {
 // Load lee (o genera) la clave en <dataDir>/feedsecret.
 func Load(dataDir string) (*Cipher, error) {
 	path := filepath.Join(dataDir, "feedsecret")
-	key, err := os.ReadFile(path)
+	key, err := os.ReadFile(path) // #nosec G304 -- ruta fija dentro de DATA_DIR
 	if errors.Is(err, os.ErrNotExist) {
 		key = make([]byte, 32)
 		if _, err := io.ReadFull(rand.Reader, key); err != nil {

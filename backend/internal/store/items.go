@@ -155,7 +155,7 @@ func (s *Store) SearchItems(f ItemFilter, query string, limit int) ([]Item, erro
 		"(LOWER(i.title) LIKE ? OR LOWER(i.body) LIKE ? OR LOWER(i.url) LIKE ?)")
 	args = append(args, like, like, like)
 
-	q := "SELECT " + itemsCols + " FROM items i LEFT JOIN feeds x ON x.id = i.feed_id WHERE " +
+	q := "SELECT " + itemsCols + " FROM items i LEFT JOIN feeds x ON x.id = i.feed_id WHERE " + // #nosec G202 -- fragmentos constantes, los valores van como placeholders
 		strings.Join(where, " AND ")
 	if f.OldestFirst {
 		q += " ORDER BY i.id ASC"
