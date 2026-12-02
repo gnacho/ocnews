@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gnacho/ocnews/backend/internal/privacy"
 	"github.com/gnacho/ocnews/backend/internal/store"
 )
 
@@ -70,7 +71,9 @@ func (s *Server) sharePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	body := s.rewriteBody(it.Body, s.ownerLinkHygiene(it.FeedID))
+	level := s.ownerLinkHygiene(it.FeedID)
+	body := s.rewriteBody(it.Body, level)
+	link := privacy.CleanHref(it.URL, level)
 	media := ""
 	if it.EnclosureLink != nil && it.EnclosureMime != nil {
 		if len(*it.EnclosureMime) >= 6 && (*it.EnclosureMime)[:6] == "audio/" {
@@ -104,8 +107,8 @@ footer{margin-top:32px;font-size:12px;opacity:.5;border-top:1px solid #e5e5e5;pa
 <p class="meta">%s%s%s</p>%s<div class="news-body">%s</div>
 <footer>Shared from ocnews · <a href="%s" rel="noopener noreferrer">Open original</a></footer></main></body></html>`,
 		html.EscapeString(it.Title),
-		html.EscapeString(it.URL), html.EscapeString(it.Title),
-		html.EscapeString(feed.Title), author, date, media, body, html.EscapeString(it.URL))
+		html.EscapeString(link), html.EscapeString(it.Title),
+		html.EscapeString(feed.Title), author, date, media, body, html.EscapeString(link))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(page))
