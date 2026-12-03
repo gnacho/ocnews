@@ -18,15 +18,15 @@ var imgSrcRe = regexp.MustCompile(`src="(https?://[^"]+)"`)
 func (s *Server) linkHygiene(r *http.Request) privacy.Level {
 	u := user(r)
 	if u == nil {
-		return privacy.LevelTracking
+		return privacy.LevelClean
 	}
 	v, err := s.store.GetUserSetting(u.ID, "link_hygiene")
 	if err != nil {
-		return privacy.LevelTracking
+		return privacy.LevelClean
 	}
 	lvl, ok := privacy.ValidLevel(v)
 	if !ok {
-		return privacy.LevelTracking
+		return privacy.LevelClean
 	}
 	return lvl
 }
@@ -37,15 +37,15 @@ func (s *Server) linkHygiene(r *http.Request) privacy.Level {
 func (s *Server) ownerLinkHygiene(feedID int64) privacy.Level {
 	f, err := s.store.GetFeedByID(feedID)
 	if err != nil || f == nil {
-		return privacy.LevelTracking
+		return privacy.LevelClean
 	}
 	v, err := s.store.GetUserSetting(f.UserID, "link_hygiene")
 	if err != nil {
-		return privacy.LevelTracking
+		return privacy.LevelClean
 	}
 	lvl, ok := privacy.ValidLevel(v)
 	if !ok {
-		return privacy.LevelTracking
+		return privacy.LevelClean
 	}
 	return lvl
 }
@@ -81,10 +81,14 @@ func (s *Server) rewriteBody(body string, level privacy.Level) string {
 }
 
 // rewriteAll aplica el proxy a todos los items de una respuesta: bodies
-// (imágenes y media embebida) y enclosures de audio/vídeo/imagen.
+// (imágenes y media embebida), la URL del item (mismo nivel de higiene que
+// los enlaces del cuerpo) y enclosures de audio/vídeo/imagen.
 func (s *Server) rewriteAll(items []store.Item, level privacy.Level) {
 	for i := range items {
 		items[i].Body = s.rewriteBody(items[i].Body, level)
+		if items[i].URL != "" {
+			items[i].URL = privacy.CleanHref(items[i].URL, level)
+		}
 		if items[i].EnclosureLink != nil && items[i].EnclosureMime != nil {
 			m := *items[i].EnclosureMime
 			if s.mediaMime(m) && strings.HasPrefix(*items[i].EnclosureLink, "http") {

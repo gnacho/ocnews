@@ -462,7 +462,7 @@ const retentionForm = ref(0)
 
 const settingsOpen = ref(false)
 const settingsSaving = ref(false)
-const settingsForm = ref<UserSettings>({ theme: 'system', readerMaxWidth: 'wide', feedIntervalMin: '', readerFont: 'default', readerFontSize: '15', ntfyTopic: '', linkHygiene: 'tracking' })
+const settingsForm = ref<UserSettings>({ theme: 'system', readerMaxWidth: 'wide', feedIntervalMin: '', readerFont: 'default', readerFontSize: '15', ntfyTopic: '', linkHygiene: 'clean' })
 
 const discoverPickerOpen = ref(false)
 const discoverCandidates = ref<DiscoveredFeed[]>([])
@@ -1397,7 +1397,7 @@ async function openSettings() {
       readerFont: s.readerFont || 'default',
       readerFontSize: s.readerFontSize || '15',
       ntfyTopic: s.ntfyTopic ?? '',
-      linkHygiene: s.linkHygiene || 'tracking'
+      linkHygiene: s.linkHygiene || 'clean'
     }
   } catch {
     /* usar defaults */
@@ -1414,7 +1414,7 @@ async function saveSettings() {
       readerFont: settingsForm.value.readerFont,
       readerFontSize: settingsForm.value.readerFontSize,
       ntfyTopic: settingsForm.value.ntfyTopic?.trim() ?? '',
-      linkHygiene: settingsForm.value.linkHygiene || 'tracking'
+      linkHygiene: settingsForm.value.linkHygiene || 'clean'
     })
     userTheme.value = updated.theme || 'system'
     userWidth.value = updated.readerMaxWidth || 'wide'

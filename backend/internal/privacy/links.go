@@ -13,26 +13,24 @@ type Level string
 const (
 	// LevelOff deja los enlaces como los escribió el sitio.
 	LevelOff Level = "off"
-	// LevelTracking quita los parámetros de tracking. Es el nivel por defecto:
-	// la misma lista que ya se aplica a la URL del item, sin heurísticas.
-	LevelTracking Level = "tracking"
-	// LevelAggressive además desenvuelve intermediarios (acortadores y
-	// redireccionadores de medios). Opt-in porque puede equivocarse en una
-	// URL legítima que lleve un parámetro de destino.
+	// LevelClean quita los parámetros de rastreo y de afiliación y desenvuelve
+	// los intermediarios cuyo destino viaja en la propia URL (acortadores y
+	// paneles de salida). Es el nivel por defecto: el lector no reenvía la
+	// comisión ni el identificador de campaña del sitio.
+	LevelClean Level = "clean"
+	// LevelTracking y LevelAggressive son los nombres que usaban las versiones
+	// anteriores. Se siguen aceptando y ambos valen lo mismo que LevelClean.
+	LevelTracking   Level = "tracking"
 	LevelAggressive Level = "aggressive"
 )
 
-// ValidLevel normaliza y valida un nivel. Vacío = tracking (el default).
+// ValidLevel normaliza y valida un nivel. Vacío = clean (el default).
 func ValidLevel(l string) (Level, bool) {
 	switch Level(strings.ToLower(strings.TrimSpace(l))) {
-	case "":
-		return LevelTracking, true
+	case "", LevelClean, LevelTracking, LevelAggressive:
+		return LevelClean, true
 	case LevelOff:
 		return LevelOff, true
-	case LevelTracking:
-		return LevelTracking, true
-	case LevelAggressive:
-		return LevelAggressive, true
 	}
 	return "", false
 }
@@ -140,18 +138,16 @@ func Unwrap(raw string) (string, bool) {
 	return "", false
 }
 
-// CleanHref aplica el nivel elegido a un href: quita el tracking y, en el
-// nivel agresivo, desenvuelve el intermediario dejando también su destino
-// limpio de tracking.
+// CleanHref aplica el nivel elegido a un href: quita el tracking y los
+// parámetros de afiliación y, si el enlace es un intermediario, deja el
+// destino también limpio.
 func CleanHref(raw string, level Level) string {
 	if level == LevelOff {
 		return raw
 	}
-	clean := StripParams(raw)
-	if level == LevelAggressive {
-		if dest, ok := Unwrap(clean); ok {
-			clean = StripParams(dest)
-		}
+	clean := StripAffiliate(StripParams(raw))
+	if dest, ok := Unwrap(clean); ok {
+		clean = StripAffiliate(StripParams(dest))
 	}
 	return clean
 }

@@ -72,10 +72,20 @@ func TestUnwrapSameHostIgnored(t *testing.T) {
 	}
 }
 
-func TestUnwrapNotAppliedAtTrackingLevel(t *testing.T) {
+func TestUnwrapRefusedWhenLevelOff(t *testing.T) {
 	in := "https://go.medio.example/out?url=https%3A%2F%2Fdestino.example%2Fa"
-	if got := CleanHref(in, LevelTracking); got != in {
-		t.Errorf("tracking no debe desenvolver: %q", got)
+	if got := CleanHref(in, LevelOff); got != in {
+		t.Errorf("off no debe tocar el enlace: %q", got)
+	}
+}
+
+func TestLegacyLevelsBehaveLikeClean(t *testing.T) {
+	in := "https://www.amazon.es/dp/B0ABC?tag=medio-21&th=1"
+	want := "https://www.amazon.es/dp/B0ABC?th=1"
+	for _, lvl := range []Level{LevelClean, LevelTracking, LevelAggressive} {
+		if got := CleanHref(in, lvl); got != want {
+			t.Errorf("CleanHref(level=%q) = %q, want %q", lvl, got, want)
+		}
 	}
 }
 
@@ -85,11 +95,12 @@ func TestValidLevel(t *testing.T) {
 		want  Level
 		valid bool
 	}{
-		{"", LevelTracking, true},
+		{"", LevelClean, true},
+		{"clean", LevelClean, true},
 		{"off", LevelOff, true},
-		{"tracking", LevelTracking, true},
-		{"aggressive", LevelAggressive, true},
-		{"AGGRESSIVE", LevelAggressive, true},
+		{"tracking", LevelClean, true},
+		{"aggressive", LevelClean, true},
+		{"AGGRESSIVE", LevelClean, true},
 		{" medium ", "", false},
 	}
 	for _, c := range cases {

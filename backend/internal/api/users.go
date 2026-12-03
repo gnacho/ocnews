@@ -187,8 +187,12 @@ func (s *Server) mySettings(w http.ResponseWriter, r *http.Request) {
 	if fontSize == "" {
 		fontSize = "15"
 	}
-	if hygiene == "" {
-		hygiene = string(privacy.LevelTracking)
+	// se normaliza al nivel canónico: los valores antiguos (tracking,
+	// aggressive) se leen como clean y el cliente solo conoce dos opciones.
+	if lvl, ok := privacy.ValidLevel(hygiene); ok {
+		hygiene = string(lvl)
+	} else {
+		hygiene = string(privacy.LevelClean)
 	}
 	writeJSON(w, http.StatusOK, userSettings{theme, width, interval, font, fontSize, ntfy, listWidth, hygiene})
 }
@@ -296,7 +300,7 @@ func (s *Server) updateMySettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		stored := string(v)
-		if v == privacy.LevelTracking {
+		if v == privacy.LevelClean {
 			stored = "" // el default no se guarda
 		}
 		if err := s.store.SetUserSetting(u.ID, "link_hygiene", stored); err != nil {
