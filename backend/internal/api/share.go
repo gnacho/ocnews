@@ -111,5 +111,5 @@ footer{margin-top:32px;font-size:12px;opacity:.5;border-top:1px solid #e5e5e5;pa
 		html.EscapeString(feed.Title), author, date, media, body, html.EscapeString(link))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(page))
+	_, _ = w.Write([]byte(page)) // #nosec G705 -- body sanitizado con bluemonday al ingerir; titulos y URL escapados
 }
