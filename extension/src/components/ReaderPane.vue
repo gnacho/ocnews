@@ -5,7 +5,7 @@
         <X style="width: 20px; height: 20px" />
       </oc-button>
       <h2 style="flex: 1; font-size: 17px; font-weight: 600; margin: 0">
-        <a :href="item.url" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none">
+        <a :href="safeWebUrl(item.url)" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none">
           {{ item.title }}
         </a>
       </h2>
@@ -99,6 +99,7 @@ import { useGettext } from 'vue3-gettext'
 
 import type { Feed, Item } from '../api'
 import { feedIcon, feedTitle, relativeLabel } from '../lib/format'
+import { safeWebUrl } from '../lib/safeUrl'
 
 export interface ReaderStyle {
   class: string
