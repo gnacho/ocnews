@@ -68,9 +68,23 @@ func (s *Server) rewriteImages(body string) string {
 		// el HTML sanitizado guarda entities en atributos (&amp;): la URL
 		// real que se firma y se fetchea es la desescapada
 		u := html.UnescapeString(sub[1])
+		// una URL que ya apunta al proxy no se vuelve a envolver: si no, cada
+		// pasada apunta a la imagen anterior y el cliente pinta la cadena entera
+		if isOwnProxyURL(u) {
+			return `src="` + u + `"`
+		}
 		return `src="` + Base + `/img?u=` + url.QueryEscape(u) +
 			`&amp;t=` + s.imgs.Sign(u) + `"`
 	})
+}
+
+// isOwnProxyURL detecta los src que ya salieron de este servidor.
+func isOwnProxyURL(u string) bool {
+	if !strings.HasPrefix(u, Base+"/img?") {
+		return false
+	}
+	q, err := url.Parse(u)
+	return err == nil && q.Path == Base+"/img"
 }
 
 // rewriteBody prepara el cuerpo de un artículo para el cliente: primero la
