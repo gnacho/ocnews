@@ -249,6 +249,7 @@ import ScraperDialog from '../components/ScraperDialog.vue'
 import FeedRulesDialog from '../components/FeedRulesDialog.vue'
 import ShortcutsDialog from '../components/ShortcutsDialog.vue'
 import { SHORTCUTS } from '../lib/shortcuts'
+import { safeWebUrl } from '../lib/safeUrl'
 import TextPromptDialog from '../components/TextPromptDialog.vue'
 import MoveFeedDialog from '../components/MoveFeedDialog.vue'
 import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
@@ -1091,7 +1092,8 @@ async function removeCredentials() {
 }
 
 function openOriginal() {
-  if (detail.value?.url) window.open(detail.value.url, '_blank', 'noopener,noreferrer')
+  const url = safeWebUrl(detail.value?.url)
+  if (url) window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 // Compartir artículo con URL pública (#43): crea el token, copia el enlace y
