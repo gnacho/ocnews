@@ -24,3 +24,19 @@ func TestRewriteImages(t *testing.T) {
 		t.Fatalf("la firma debe calcularse sobre la URL original exacta: %s", out)
 	}
 }
+
+// Un cuerpo no puede reescribirse dos veces: el proxy no debe envolver sus
+// propias URLs. Caso real: el cliente pedía /full sobre un cuerpo ya envuelto y
+// cada imagen acababa apuntando a otra imagen del proxy.
+func TestRewriteImagesTwiceKeepsOneImage(t *testing.T) {
+	e := newTestEnv(t, &fakeFetcher{})
+	in := `<p><img src="https://cdn.example/pic.webp"></p>`
+	once := e.srv.rewriteImages(in)
+	twice := e.srv.rewriteImages(once)
+	if once != twice {
+		t.Fatalf("reescribir dos veces cambia el cuerpo:\n1: %s\n2: %s", once, twice)
+	}
+	if strings.Count(twice, "<img") != 1 {
+		t.Fatalf("se duplicaron imágenes: %s", twice)
+	}
+}
