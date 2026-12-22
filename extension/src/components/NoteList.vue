@@ -26,9 +26,10 @@
         </h1>
         <label style="font-size: 12px; display: flex; align-items: center; gap: 4px">
           {{ $gettext('Show') }}
-          <select v-model="showAll" style="font-size: 12px; padding: 2px 4px" :aria-label="$gettext('Show')">
-            <option :value="false">{{ $gettext('Unread') }}</option>
-            <option :value="true">{{ $gettext('All') }}</option>
+          <select v-model="readState" style="font-size: 12px; padding: 2px 4px" :aria-label="$gettext('Show')">
+            <option value="unread">{{ $gettext('Unread') }}</option>
+            <option value="read">{{ $gettext('Read') }}</option>
+            <option value="all">{{ $gettext('All') }}</option>
           </select>
         </label>
       </div>
@@ -152,7 +153,7 @@ import { ref } from 'vue'
 import { BookmarkPlus, CheckCheck, Copy, Mail, MailOpen, Search, Star, X } from 'lucide-vue-next'
 import { useGettext } from 'vue3-gettext'
 
-import type { Feed, Item } from '../api'
+import type { Feed, Item, ReadState } from '../api'
 import { clusterTooltip, feedIcon, feedTitle, itemSnippet, relativeLabel } from '../lib/format'
 
 const props = defineProps<{
@@ -168,7 +169,9 @@ const props = defineProps<{
   width: number
 }>()
 
-const showAll = defineModel<boolean>('showAll', { required: true })
+// Three states, not a boolean: "all" is not a read view, because unread items
+// fill the first page of a busy account and the read ones never show up in it.
+const readState = defineModel<ReadState>('readState', { required: true })
 const oldestFirst = defineModel<boolean>('oldestFirst', { required: true })
 const searchQuery = defineModel<string>('searchQuery', { required: true })
 

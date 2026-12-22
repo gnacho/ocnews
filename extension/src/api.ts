@@ -3,6 +3,12 @@ import { useClientService } from '@opencloud-eu/web-pkg'
 // News REST API v1.3 client (backend: ocnews service under the same origin)
 const BASE = '/index.php/apps/news/api/v1-3'
 
+// ReadState: which articles a listing should return. `getRead` alone could
+// only say "unread" or "both", which left no way to look at what you have
+// already read (ocapps#161) - and on a busy account "both" shows the same
+// fifty unread rows as "unread", so the choice looked broken.
+export type ReadState = 'unread' | 'read' | 'all'
+
 export interface Folder {
   id: number
   name: string
@@ -125,13 +131,23 @@ export function useNewsApi() {
     feeds: (): Promise<FeedsResponse> => get('/feeds'),
     items: (
       sel: Selection,
-      opts: { batchSize?: number; offset?: number; getRead?: boolean; oldestFirst?: boolean }
+      opts: {
+        batchSize?: number
+        offset?: number
+        readState?: ReadState
+        oldestFirst?: boolean
+      }
     ) => {
+      const readState = opts.readState ?? 'unread'
       const params: Record<string, string> = {
         type: String(
           sel.kind === 'feed' ? 0 : sel.kind === 'folder' ? 1 : sel.kind === 'starred' ? 2 : 3
         ),
-        getRead: String(opts.getRead ?? false),
+        readState,
+        // getRead travels alongside, so an ocapps that predates readState
+        // keeps behaving as it does today - unread, or everything - instead of
+        // ignoring the parameter and listing the lot.
+        getRead: String(readState !== 'unread'),
         batchSize: String(opts.batchSize ?? -1),
         oldestFirst: String(opts.oldestFirst ?? false)
       }
@@ -139,10 +155,15 @@ export function useNewsApi() {
       if (opts.offset) params.offset = String(opts.offset)
       return get('/items', params) as Promise<{ items: Item[] }>
     },
-    search: (query: string, opts: { batchSize?: number; getRead?: boolean; oldestFirst?: boolean } = {}) => {
+    search: (
+      query: string,
+      opts: { batchSize?: number; readState?: ReadState; oldestFirst?: boolean } = {}
+    ) => {
+      const readState = opts.readState ?? 'all'
       const params: Record<string, string> = {
         query,
-        getRead: String(opts.getRead ?? true),
+        readState,
+        getRead: String(readState !== 'unread'),
         batchSize: String(opts.batchSize ?? 100),
         oldestFirst: String(opts.oldestFirst ?? false)
       }
@@ -227,10 +248,12 @@ export function useNewsApi() {
       client.httpAuthenticated.delete(`${BASE}/searches/${searchId}`),
     savedSearchItems: (
       searchId: number,
-      opts: { batchSize?: number; getRead?: boolean; oldestFirst?: boolean } = {}
+      opts: { batchSize?: number; readState?: ReadState; oldestFirst?: boolean } = {}
     ): Promise<{ items: Item[] }> => {
+      const readState = opts.readState ?? 'all'
       const params: Record<string, string> = {
-        getRead: String(opts.getRead ?? true),
+        readState,
+        getRead: String(readState !== 'unread'),
         batchSize: String(opts.batchSize ?? 100),
         oldestFirst: String(opts.oldestFirst ?? false)
       }
