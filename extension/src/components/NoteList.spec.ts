@@ -67,7 +67,7 @@ function mountList(props: Record<string, unknown> = {}) {
       selectedId: null,
       moreAvailable: false,
       width: 380,
-      showAll: false,
+      readState: 'unread' as const,
       oldestFirst: false,
       searchQuery: '',
       ...props
@@ -177,7 +177,7 @@ describe('NoteList', () => {
         selectedId: null,
         moreAvailable: false,
         width: 380,
-        showAll: false,
+        readState: 'unread' as const,
         oldestFirst: false,
         searchQuery: ''
       },
@@ -189,5 +189,35 @@ describe('NoteList', () => {
     ;(wrapper.vm as unknown as { focusSearch: () => void }).focusSearch()
     expect(document.activeElement).toBe(input)
     wrapper.unmount()
+  })
+})
+
+// #107: the selector used to be a boolean - Unread / All - and "All" is not a
+// read view: on an account whose feeds publish all day the unread items fill
+// the whole first page, so it showed the same rows as "Unread" and looked
+// broken. The third option is the one that answers "what have I read".
+describe('NoteList read state selector', () => {
+  it('offers the three states, in the order they narrow', () => {
+    const select = mountList().findAll('select')[0]
+    expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual([
+      'unread',
+      'read',
+      'all'
+    ])
+  })
+
+  it('reports the chosen state to the view instead of mutating its own copy', async () => {
+    const wrapper = mountList()
+    const select = wrapper.findAll('select')[0]
+
+    await select.setValue('read')
+    await select.setValue('all')
+
+    expect(wrapper.emitted('update:readState')).toEqual([['read'], ['all']])
+  })
+
+  it('shows the state it was given, so a reload does not lie about the filter', () => {
+    const select = mountList({ readState: 'read' as const }).findAll('select')[0]
+    expect((select.element as HTMLSelectElement).value).toBe('read')
   })
 })

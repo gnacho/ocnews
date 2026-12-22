@@ -33,7 +33,7 @@
     <!-- Lista -->
     <NoteList
       ref="noteListRef"
-      v-model:show-all="showAll"
+      v-model:read-state="readState"
       v-model:oldest-first="oldestFirst"
       v-model:search-query="searchQuery"
       :items="items"
@@ -253,7 +253,7 @@ import { safeWebUrl } from '../lib/safeUrl'
 import TextPromptDialog from '../components/TextPromptDialog.vue'
 import MoveFeedDialog from '../components/MoveFeedDialog.vue'
 import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
-import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule } from '../api'
+import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState } from '../api'
 
 const { $gettext } = useGettext()
 const router = useRouter()
@@ -292,7 +292,10 @@ function openAddFeed() {
 const refreshing = ref(false)
 const openMenu = ref('')
 const sidebarRef = ref<InstanceType<typeof SidebarNav> | null>(null)
-const showAll = ref(false)
+// Three states (#107): "all" was never a read view - on an account whose
+// feeds publish all day the unread items fill the whole first page, so it
+// showed the very same rows as "unread" and looked like a broken selector.
+const readState = ref<ReadState>('unread')
 const oldestFirst = ref(false)
 const moreAvailable = ref(false)
 const searchQuery = ref('')
@@ -659,9 +662,11 @@ async function loadItems(append = false) {
   loading.value = !append
   error.value = ''
   try {
-    const getRead = selection.value.kind === 'starred' ? true : showAll.value
+    // Starred forces "all": a starred article you have read is still
+    // starred, and hiding it there would be a new way to lose things.
+    const effectiveReadState = selection.value.kind === 'starred' ? 'all' : readState.value
     if (searchActive.value) {
-      const res = await api.search(searchQuery.value.trim(), { getRead, batchSize: 100, oldestFirst: oldestFirst.value })
+      const res = await api.search(searchQuery.value.trim(), { readState: effectiveReadState, batchSize: 100, oldestFirst: oldestFirst.value })
       items.value = res.items
       moreAvailable.value = false
       if (!append) listIndex.value = -1
@@ -669,7 +674,7 @@ async function loadItems(append = false) {
     }
     const selForFetch: Selection = selection.value.kind === 'podcasts' ? { kind: 'all' } : selection.value
     const offset = append ? (oldestFirst.value ? Math.max(...items.value.map((i) => i.id)) : Math.min(...items.value.map((i) => i.id))) : undefined
-    const res = await api.items(selForFetch, { getRead, batchSize: BATCH, oldestFirst: oldestFirst.value, offset })
+    const res = await api.items(selForFetch, { readState: effectiveReadState, batchSize: BATCH, oldestFirst: oldestFirst.value, offset })
     let fetched = append ? [...items.value, ...res.items] : res.items
     if (selection.value.kind === 'podcasts') {
       fetched = fetched.filter((i) => podcastIds.value.has(i.feedId))
@@ -1471,7 +1476,7 @@ function extractErrorMessage(e: unknown, fallback: string): string {
 }
 
 watch(selection, () => loadItems())
-watch(showAll, () => loadItems())
+watch(readState, () => loadItems())
 watch(oldestFirst, () => loadItems())
 watch(() => route.value.fullPath, () => (detail.value = null))
 

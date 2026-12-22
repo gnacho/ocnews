@@ -80,6 +80,7 @@ describe('items()', () => {
     await api.items({ kind: 'all' }, {})
     expect(queryOf(lastGetUrl())).toEqual({
       type: '3',
+      readState: 'unread',
       getRead: 'false',
       batchSize: '-1',
       oldestFirst: 'false'
@@ -88,9 +89,13 @@ describe('items()', () => {
 
   it('passes the offset and the explicit options', async () => {
     const api = useNewsApi()
-    await api.items({ kind: 'starred' }, { getRead: true, batchSize: 50, oldestFirst: true, offset: 100 })
+    await api.items(
+      { kind: 'starred' },
+      { readState: 'all', batchSize: 50, oldestFirst: true, offset: 100 }
+    )
     expect(queryOf(lastGetUrl())).toEqual({
       type: '2',
+      readState: 'all',
       getRead: 'true',
       batchSize: '50',
       oldestFirst: 'true',
@@ -112,6 +117,7 @@ describe('search()', () => {
     expect(lastGetUrl()).toContain(`${BASE}/items/search`)
     expect(queryOf(lastGetUrl())).toEqual({
       query: 'cafe',
+      readState: 'all',
       getRead: 'true',
       batchSize: '100',
       oldestFirst: 'false'
@@ -120,9 +126,10 @@ describe('search()', () => {
 
   it('keeps an empty query and overrides the options', async () => {
     const api = useNewsApi()
-    await api.search('', { getRead: false, batchSize: 5, oldestFirst: true })
+    await api.search('', { readState: 'unread', batchSize: 5, oldestFirst: true })
     expect(queryOf(lastGetUrl())).toEqual({
       query: '',
+      readState: 'unread',
       getRead: 'false',
       batchSize: '5',
       oldestFirst: 'true'
@@ -176,5 +183,37 @@ describe('responses that wrap the payload', () => {
     httpAuthenticated.post.mockResolvedValue({ data: { share: { token: 'abc', url: '/s/abc' } } })
     await expect(api.shareItem(11)).resolves.toEqual({ share: { token: 'abc', url: '/s/abc' } })
     expect(httpAuthenticated.post).toHaveBeenLastCalledWith(`${BASE}/items/11/share`, {})
+  })
+})
+
+// #107 / ocapps#161: `getRead` is the News spec's "include the read ones too",
+// so it cannot ask for the read articles on their own. The extension sends the
+// three-state `readState`, and keeps sending `getRead` next to it so an ocapps
+// that predates the parameter still answers what it answers today instead of
+// ignoring it and listing everything.
+describe('read state', () => {
+  it.each([
+    ['unread', 'false'],
+    ['read', 'true'],
+    ['all', 'true']
+  ] as const)('sends readState=%s with getRead=%s alongside', async (readState, getRead) => {
+    const api = useNewsApi()
+    await api.items({ kind: 'all' }, { readState })
+    const q = queryOf(lastGetUrl())
+    expect(q.readState).toBe(readState)
+    expect(q.getRead).toBe(getRead)
+  })
+
+  it('asks the search for the read ones too', async () => {
+    const api = useNewsApi()
+    await api.search('cafe', { readState: 'read' })
+    expect(queryOf(lastGetUrl())).toMatchObject({ readState: 'read', getRead: 'true' })
+  })
+
+  it('asks a saved search for the read ones too', async () => {
+    const api = useNewsApi()
+    await api.savedSearchItems(7, { readState: 'read' })
+    expect(lastGetUrl()).toContain(`${BASE}/searches/7/items`)
+    expect(queryOf(lastGetUrl())).toMatchObject({ readState: 'read', getRead: 'true' })
   })
 })
