@@ -265,6 +265,7 @@ import {
 } from '../lib/feedDialog'
 import { credentialsRequest } from '../lib/credentials'
 import type { MarkReadTarget } from '../lib/markRead'
+import { navigateList } from '../lib/listNav'
 import { markReadItems, markReadRequest, markReadTarget } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
@@ -657,14 +658,26 @@ async function refreshCounts() {
   }
 }
 
-function navList(delta: number) {
-  if (items.value.length === 0) return
-  if (listIndex.value < 0) {
-    listIndex.value = delta > 0 ? 0 : items.value.length - 1
-  } else {
-    listIndex.value = Math.max(0, Math.min(items.value.length - 1, listIndex.value + delta))
-  }
-  openItem(items.value[listIndex.value])
+// Dónde aterriza el cursor se decide en lib/listNav, que es puro y está
+// probado; aquí solo queda leer el estado y ejecutar. Antes eran cinco líneas
+// que topaban en el último artículo CARGADO - con teclado te quedabas en el 50
+// de 4000 en silencio - y que reabrían el artículo cuando la tecla no movía
+// nada, borrando el cuerpo completo que tuvieras desplegado (#182).
+async function navList(delta: number) {
+  await navigateList(
+    () => ({
+      index: listIndex.value,
+      count: items.value.length,
+      moreAvailable: moreAvailable.value,
+      appending: itemsInFlight.value > 0
+    }),
+    delta,
+    {
+      // openItem fija listIndex por id: el cursor no se escribe dos veces.
+      open: (index) => openItem(items.value[index]),
+      loadMore
+    }
+  )
 }
 
 function focusSearch() {
