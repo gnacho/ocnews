@@ -9,18 +9,12 @@ import {
   hasMore,
   itemLoadAction,
   mergePage,
-  mergeSearchPage,
   pageCursor,
   visibleItems
 } from './itemQuery'
 
 function item(id: number, feedId = 7): Item {
   return { id, feedId, unread: true } as Item
-}
-
-/** The ids of a page that came back full, which is what means "there is more". */
-function fullPageIds(): number[] {
-  return Array.from({ length: BATCH }, (_, i) => 1000 - i)
 }
 
 /** A page as the server hands it over: newest first unless asked otherwise. */
@@ -320,50 +314,5 @@ describe('itemLoadAction', () => {
     // cursor only moves when a response arrives, so both requests went out
     // with the same offset and mergePage concatenated the page twice.
     expect(itemLoadAction({ append: true, inFlight: true })).toEqual({ kind: 'busy' })
-  })
-})
-
-describe('mergeSearchPage', () => {
-  it('reports that there is more when the page came back full', () => {
-    // The view hard-coded moreAvailable to false, so a search over months of
-    // articles ended at the first page with no way to ask for another (#176).
-    const merged = mergeSearchPage({ previous: [], page: page(fullPageIds()), oldestFirst: false })
-    expect(merged.more).toBe(true)
-    expect(merged.cursor).toBe(Math.min(...fullPageIds()))
-  })
-
-  it('reports that there is no more when the page came back short', () => {
-    const merged = mergeSearchPage({ previous: [], page: page([1000, 999]), oldestFirst: false })
-    expect(merged.more).toBe(false)
-  })
-
-  it('has nothing to ask for when nothing came back', () => {
-    const merged = mergeSearchPage({ previous: [], page: [], oldestFirst: false })
-    expect(merged.cursor).toBeUndefined()
-    expect(merged.more).toBe(false)
-    expect(merged.items).toEqual([])
-  })
-
-  it('appends to what was already shown', () => {
-    const merged = mergeSearchPage({
-      previous: page([1000, 999]),
-      page: page([998, 997]),
-      oldestFirst: false
-    })
-    expect(merged.items.map((i) => i.id)).toEqual([1000, 999, 998, 997])
-  })
-
-  it('takes the cursor from the end of the page in each order', () => {
-    const ids = [1000, 999, 998]
-    expect(mergeSearchPage({ previous: [], page: page(ids), oldestFirst: false }).cursor).toBe(998)
-    expect(mergeSearchPage({ previous: [], page: page(ids), oldestFirst: true }).cursor).toBe(1000)
-  })
-
-  it('does not filter the page by the current selection', () => {
-    // The search is not scoped to the selection on the server, so dropping
-    // rows here would show less than was asked for - which is why this is a
-    // separate function and not a flag on mergePage.
-    const merged = mergeSearchPage({ previous: [], page: page([1000, 999], 42), oldestFirst: false })
-    expect(merged.items).toHaveLength(2)
   })
 })

@@ -246,8 +246,7 @@ import {
   effectiveReadState,
   fetchSelection,
   itemLoadAction,
-  mergePage,
-  mergeSearchPage
+  mergePage
 } from '../lib/itemQuery'
 import {
   applyOptimistic,
@@ -586,7 +585,7 @@ async function loadItems(append = false) {
   try {
     const readStateForFetch = effectiveReadState(selection.value, readState.value)
     if (searchActive.value) {
-      const res = await api.search(searchQuery.value.trim(), {
+      const res = await api.search(searchQuery.value.trim(), fetchSelection(selection.value), {
         readState: readStateForFetch,
         batchSize: BATCH,
         oldestFirst: oldestFirst.value,
@@ -596,11 +595,11 @@ async function loadItems(append = false) {
       // La búsqueda pedía 100 a pelo y fijaba `moreAvailable` a false, así que
       // la lista afirmaba que no había más cuando podía haber miles: con un
       // archivo de meses, buscar es justo lo que no llegaba al final (#176).
-      // No pasa por `visibleItems` porque la búsqueda no está acotada a la
-      // selección en el servidor, y filtrarla aquí cambiaría lo que devuelve.
-      const merged = mergeSearchPage({
+      const merged = mergePage({
         previous: append ? items.value : [],
         page: res.items,
+        selection: selection.value,
+        podcastIds: podcastIds.value,
         oldestFirst: oldestFirst.value
       })
       items.value = merged.items

@@ -177,7 +177,9 @@ func TestFeedFilter(t *testing.T) {
 	}
 }
 
-// TestSearchItems: búsqueda por query en título/cuerpo/URL, con scoping.
+// TestSearchItems: búsqueda por query en título/cuerpo/URL. El ámbito
+// (feed/carpeta/destacados) está en TestSearchScope: este título decía "con
+// scoping" sin tener un solo caso (#179).
 func TestSearchItems(t *testing.T) {
 	st, uid := newTestStore(t)
 	st.CreateFeed(uid, "https://s.example/f", nil, "s", "", "", []NewItem{

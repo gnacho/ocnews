@@ -76,7 +76,14 @@ export interface PageMerge {
 }
 
 /**
- * Incorpora una página recién traída.
+ * Incorpora una página recién traída, venga de la lista o de la búsqueda.
+ *
+ * La búsqueda tuvo su propia versión sin filtrar mientras iba sin acotar en el
+ * servidor (#176): devolvía artículos de toda la cuenta y pasarlos por
+ * `visibleItems` habría enseñado menos de lo que se pidió. Desde que la
+ * búsqueda viaja con la selección (#179) el ámbito lo pone el servidor y lo
+ * único que queda por filtrar aquí son los podcasts, que es exactamente lo que
+ * esto hace.
  *
  * Las tres respuestas salen de aquí a propósito, y no de la vista, porque el
  * fallo de #132 fue justo repartirlas: el cursor se sacaba de la lista ya
@@ -94,30 +101,6 @@ export function mergePage(input: {
 }): PageMerge {
   return {
     items: [...input.previous, ...visibleItems(input.page, input.selection, input.podcastIds)],
-    cursor: pageCursor(input.page, input.oldestFirst),
-    more: hasMore(input.page)
-  }
-}
-
-/**
- * Lo mismo para una página de BÚSQUEDA.
- *
- * Es una función aparte y no una bandera de `mergePage` porque la diferencia es
- * estructural: la búsqueda no va acotada a la selección en el servidor, así que
- * pasarla por `visibleItems` cambiaría lo que el usuario ve respecto a lo que
- * pidió. Lo que sí comparte es el cursor y el "queda más", que es justo lo que
- * la vista no tenía: fijaba `moreAvailable` a false y la lista afirmaba que no
- * había nada más pasando de los primeros resultados (#176).
- */
-export function mergeSearchPage(input: {
-  /** Lo que ya había en pantalla; vacío al buscar de cero. */
-  previous: Item[]
-  /** La página tal cual la devolvió el servidor. */
-  page: Item[]
-  oldestFirst: boolean
-}): PageMerge {
-  return {
-    items: [...input.previous, ...input.page],
     cursor: pageCursor(input.page, input.oldestFirst),
     more: hasMore(input.page)
   }

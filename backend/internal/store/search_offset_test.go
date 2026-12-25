@@ -162,3 +162,58 @@ func TestSearchBatchZeroIsZero(t *testing.T) {
 		t.Fatalf("ListItems con BatchSize 0 devolvió %d items", len(list))
 	}
 }
+
+// TestSearchScope: el ámbito de la búsqueda - feed, carpeta, destacados o todo
+// - funcionaba pero no lo sujetaba ningún test. El que lleva "con scoping" en
+// el título no tiene un solo caso con Type 0 o 1 (#179).
+func TestSearchScope(t *testing.T) {
+	st, uid := newTestStore(t)
+	folder, err := st.CreateFolder(uid, "Tech", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inFolder, err := st.CreateFeed(uid, "https://a.example/f", &folder.ID, "A", "", "", []NewItem{
+		{GUID: "a1", GUIDHash: "ha1", Title: "lunar eclipse in A"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loose, err := st.CreateFeed(uid, "https://b.example/f", nil, "B", "", "", []NewItem{
+		{GUID: "b1", GUIDHash: "hb1", Title: "lunar eclipse in B"},
+		{GUID: "b2", GUIDHash: "hb2", Title: "lunar eclipse in B again"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	base := ItemFilter{UserID: uid, GetRead: true, BatchSize: -1}
+	cases := []struct {
+		name string
+		typ  int
+		id   int64
+		want int
+	}{
+		{"todo", 3, 0, 3},
+		{"el feed de dentro de la carpeta", 0, inFolder.ID, 1},
+		{"el feed suelto", 0, loose.ID, 2},
+		{"la carpeta", 1, folder.ID, 1},
+		{"destacados, que no hay", 2, 0, 0},
+	}
+	for _, c := range cases {
+		f := base
+		f.Type = c.typ
+		f.ID = c.id
+		got := searchIDs(t, st, f, "lunar")
+		if len(got) != c.want {
+			t.Errorf("%s: %d resultados, esperados %d", c.name, len(got), c.want)
+		}
+	}
+
+	// un ámbito que no existe no se traga la búsqueda entera
+	f := base
+	f.Type = 0
+	f.ID = 99999
+	if got := searchIDs(t, st, f, "lunar"); len(got) != 0 {
+		t.Errorf("un feed inexistente devolvió %d resultados", len(got))
+	}
+}
