@@ -257,6 +257,7 @@ import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, Di
 import { useListWidth } from '../composables/useListWidth'
 import { useKeyboardShortcuts, type GoTarget } from '../composables/useKeyboardShortcuts'
 import { useReaderTheme } from '../composables/useReaderTheme'
+import { useAppFavicon } from '../composables/useAppFavicon'
 
 const { $gettext } = useGettext()
 const router = useRouter()
@@ -331,6 +332,9 @@ const {
   readerStyle,
   applySettings: applyThemeSettings
 } = useReaderTheme()
+
+// Icono de la pestaña mientras la app está abierta, devuelto al salir (#120).
+useAppFavicon()
 
 async function loadSettings() {
   try {
@@ -1353,46 +1357,7 @@ watch(() => route.value.fullPath, () => (detail.value = null))
 // Favicon de la app: al abrir News ponemos el icono de la extensión en la
 // pestaña; al salir restauramos el del host. El host aplica el favicon por
 // tema (link[rel~='icon']), así que guardamos el original al montar.
-let savedFavicon = ''
-
-// newsFaviconURL deriva la URL del asset desde la del bundle JS
-// (/assets/apps/news/js/*.mjs -> /assets/apps/news/news-favicon.svg).
-function newsFaviconURL(): string {
-  try {
-    const u = new URL(import.meta.url)
-    const parts = u.pathname.split('/')
-    const assetsIdx = parts.lastIndexOf('assets')
-    if (assetsIdx >= 0) {
-      const base = parts.slice(0, assetsIdx + 2).join('/') // .../assets/<appId>
-      return `${u.origin}${base}/news-favicon.svg`
-    }
-  } catch {
-    /* fallthrough */
-  }
-  return '/assets/apps/news/news-favicon.svg'
-}
-
-function applyNewsFavicon() {
-  const link: HTMLLinkElement | null = document.querySelector("link[rel~='icon']")
-  if (link) {
-    savedFavicon = link.href
-    link.href = newsFaviconURL()
-  } else {
-    const l = document.createElement('link')
-    l.rel = 'icon'
-    l.href = newsFaviconURL()
-    document.head.appendChild(l)
-  }
-}
-
-function restoreHostFavicon() {
-  if (!savedFavicon) return
-  const link: HTMLLinkElement | null = document.querySelector("link[rel~='icon']")
-  if (link) link.href = savedFavicon
-}
-
 onMounted(async () => {
-  applyNewsFavicon()
   try {
     await loadSettings()
     await loadSidebar()
@@ -1403,7 +1368,6 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  restoreHostFavicon()
   resizeEnd()
 })
 </script>
