@@ -261,6 +261,12 @@ import { credentialsRequest } from '../lib/credentials'
 import { markReadRequest } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
+import {
+  applyChange,
+  changeMessage,
+  type ChangeOutcome,
+  type ChangeText
+} from '../lib/mutation'
 import { exportPlan, importMessage, importOutcome } from '../lib/opml'
 import { discoverOutcome, errorTarget, subscribeFailure } from '../lib/subscribe'
 import { autoReadWithRule, settingsForm as settingsForm_, settingsRequest } from '../lib/settings'
@@ -722,18 +728,32 @@ async function mutateItem(
   else if (plan.call !== 'none') refreshCounts()
 }
 
+/** Volver a leer lo que hay, que es lo que sigue a casi cualquier cambio. */
+async function reloadSidebarAndItems() {
+  await loadSidebar()
+  await loadItems()
+}
+
+/**
+ * Informa de un cambio, distinguiendo "no se hizo" de "se hizo y la pantalla
+ * es la de antes". Lo segundo se reportaba como lo primero en siete sitios, y
+ * el peor decía "Delete failed" con la carpeta y sus feeds ya borrados (#166).
+ */
+function reportChange<T>(outcome: ChangeOutcome<T>, text: ChangeText) {
+  const message = changeMessage(outcome, text)
+  if (message) error.value = message
+}
+
 async function refreshNow() {
   refreshing.value = true
   error.value = ''
-  try {
-    await api.refresh()
-    await loadSidebar()
-    await loadItems()
-  } catch (e) {
-    error.value = $gettext('Refresh failed: ') + apiErrorDetail(e)
-  } finally {
-    refreshing.value = false
-  }
+  const outcome = await applyChange(() => api.refresh(), reloadSidebarAndItems)
+  reportChange(outcome, {
+    failed: (e) => $gettext('Refresh failed: ') + apiErrorDetail(e),
+    stale: (e) =>
+      $gettext('Feeds refreshed, but the list could not be updated: ') + apiErrorDetail(e)
+  })
+  refreshing.value = false
 }
 
 async function loadMore() {
@@ -741,41 +761,49 @@ async function loadMore() {
 }
 
 async function markAllRead() {
-  try {
-    // El ámbito depende de dónde estés: llamar siempre al de toda la cuenta
-    // marcaba leídos artículos de feeds sin abrir (#134). El corte lo da el
-    // servidor, no el máximo de la lista en pantalla.
-    const request = markReadRequest(selection.value, {
-      newestItemId: await currentNewest(),
-      items: items.value
-    })
-    switch (request.kind) {
-      case 'feed':
-        await api.markFeedRead(request.feedId, request.newestItemId)
-        break
-      case 'folder':
-        await api.markFolderRead(request.folderId, request.newestItemId)
-        break
-      case 'all':
-        await api.markAllRead(request.newestItemId)
-        break
-      case 'items':
-        await api.markReadMultiple(request.ids)
-        break
-      case 'none':
-        return
-      default: {
-        // Una selección nueva sin llamada propia es un error de compilación,
-        // no una petición que se cae por el último else (#129).
-        const unhandled: never = request
-        return unhandled
+  const outcome = await applyChange(
+    async () => {
+      // El ámbito depende de dónde estés: llamar siempre al de toda la cuenta
+      // marcaba leídos artículos de feeds sin abrir (#134). El corte lo da el
+      // servidor, no el máximo de la lista en pantalla.
+      //
+      // currentNewest() va aquí dentro: si no se puede saber por dónde cortar,
+      // no se ha marcado nada, y eso sí es un fallo del marcado.
+      const request = markReadRequest(selection.value, {
+        newestItemId: await currentNewest(),
+        items: items.value
+      })
+      switch (request.kind) {
+        case 'feed':
+          await api.markFeedRead(request.feedId, request.newestItemId)
+          break
+        case 'folder':
+          await api.markFolderRead(request.folderId, request.newestItemId)
+          break
+        case 'all':
+          await api.markAllRead(request.newestItemId)
+          break
+        case 'items':
+          await api.markReadMultiple(request.ids)
+          break
+        case 'none':
+          break
+        default: {
+          // Una selección nueva sin llamada propia es un error de compilación,
+          // no una petición que se cae por el último else (#129).
+          const unhandled: never = request
+          return unhandled
+        }
       }
-    }
-    await loadSidebar()
-    await loadItems()
-  } catch (e) {
-    error.value = $gettext('Could not mark as read: ') + apiErrorDetail(e)
-  }
+      return request.kind
+    },
+    // Nada que marcar, nada que volver a leer.
+    (kind) => (kind === 'none' ? Promise.resolve() : reloadSidebarAndItems())
+  )
+  reportChange(outcome, {
+    failed: (e) => $gettext('Could not mark as read: ') + apiErrorDetail(e),
+    stale: (e) => $gettext('Marked as read, but the list could not be updated: ') + apiErrorDetail(e)
+  })
 }
 
 /** Los textos de la clasificación de errores de alta, en un solo sitio. */
@@ -802,8 +830,7 @@ async function afterSubscribe() {
   addFeedOpen.value = false
   discoverPickerOpen.value = false
   try {
-    await loadSidebar()
-    await loadItems()
+    await reloadSidebarAndItems()
   } catch (e) {
     error.value = $gettext('Subscribed, but the feed list could not be refreshed: ') + apiErrorDetail(e)
   }
@@ -944,18 +971,25 @@ async function confirmTextPrompt() {
   // Campo en blanco: el diálogo se queda abierto para que se pueda escribir.
   if (request.kind === 'none' && request.reason === 'empty') return
   textPromptSaving.value = true
-  try {
-    if (request.kind === 'addFolder') await api.addFolder(request.name, request.parentId)
-    else if (request.kind === 'renameFeed') await api.renameFeed(request.feedId, request.title)
-    else if (request.kind === 'renameFolder') await api.renameFolder(request.folderId, request.name)
-    else if (request.kind === 'addSearch') await api.addSearch(request.name, request.query)
-    textPrompt.value = null
-    await loadSidebar()
-  } catch (e) {
-    error.value = apiErrorDetail(e)
-  } finally {
-    textPromptSaving.value = false
-  }
+  const outcome = await applyChange(
+    async () => {
+      if (request.kind === 'addFolder') await api.addFolder(request.name, request.parentId)
+      else if (request.kind === 'renameFeed') await api.renameFeed(request.feedId, request.title)
+      else if (request.kind === 'renameFolder') await api.renameFolder(request.folderId, request.name)
+      else if (request.kind === 'addSearch') await api.addSearch(request.name, request.query)
+    },
+    async () => {
+      // El diálogo se cierra porque el cambio ya es un hecho, lo enseñe o no
+      // la barra lateral después.
+      textPrompt.value = null
+      await loadSidebar()
+    }
+  )
+  reportChange(outcome, {
+    failed: (e) => apiErrorDetail(e),
+    stale: (e) => $gettext('Saved, but the feed list could not be refreshed: ') + apiErrorDetail(e)
+  })
+  textPromptSaving.value = false
 }
 
 function entryFeed(entry: NavEntry): Feed | undefined {
@@ -989,15 +1023,19 @@ function moveFeed(entry: NavEntry) {
 
 async function confirmMove() {
   moveSaving.value = true
-  try {
-    await api.moveFeed(moveFeedId.value, moveFolderSel.value || null)
-    moveOpen.value = false
-    await loadSidebar()
-  } catch (e) {
-    error.value = apiErrorDetail(e)
-  } finally {
-    moveSaving.value = false
-  }
+  const outcome = await applyChange(
+    () => api.moveFeed(moveFeedId.value, moveFolderSel.value || null),
+    async () => {
+      moveOpen.value = false
+      await loadSidebar()
+    }
+  )
+  reportChange(outcome, {
+    failed: (e) => apiErrorDetail(e),
+    stale: (e) =>
+      $gettext('Feed moved, but the feed list could not be refreshed: ') + apiErrorDetail(e)
+  })
+  moveSaving.value = false
 }
 
 function renameFolder(entry: NavEntry) {
@@ -1033,28 +1071,39 @@ async function saveCredentials() {
     return
   }
   credSaving.value = true
-  try {
-    await api.setFeedCredentials(credFeedId.value, request.username, request.password)
-    credOpen.value = false
-    await loadSidebar()
-  } catch (e) {
-    error.value = apiErrorMessage(e, $gettext('Could not save credentials'))
-  } finally {
-    credSaving.value = false
-  }
+  const outcome = await applyChange(
+    () => api.setFeedCredentials(credFeedId.value, request.username, request.password),
+    async () => {
+      credOpen.value = false
+      await loadSidebar()
+    }
+  )
+  reportChange(outcome, {
+    failed: (e) => apiErrorMessage(e, $gettext('Could not save credentials')),
+    // Decir "no se pudieron guardar" con la contraseña YA guardada manda a
+    // escribirla otra vez para nada (#166).
+    stale: (e) =>
+      $gettext('Credentials saved, but the feed list could not be refreshed: ') + apiErrorDetail(e)
+  })
+  credSaving.value = false
 }
 
 async function removeCredentials() {
   credSaving.value = true
-  try {
-    await api.setFeedCredentials(credFeedId.value, '', '')
-    credOpen.value = false
-    await loadSidebar()
-  } catch (e) {
-    error.value = apiErrorMessage(e, $gettext('Could not save credentials'))
-  } finally {
-    credSaving.value = false
-  }
+  const outcome = await applyChange(
+    () => api.setFeedCredentials(credFeedId.value, '', ''),
+    async () => {
+      credOpen.value = false
+      await loadSidebar()
+    }
+  )
+  reportChange(outcome, {
+    failed: (e) => apiErrorMessage(e, $gettext('Could not remove credentials')),
+    stale: (e) =>
+      $gettext('Credentials removed, but the feed list could not be refreshed: ') +
+      apiErrorDetail(e)
+  })
+  credSaving.value = false
 }
 
 function openOriginal() {
@@ -1121,26 +1170,33 @@ async function deleteEntry(entry: NavEntry) {
   else if (entry.kind === 'folder') label = entryFolder(entry)?.name ?? entry.label
   const extra = entry.kind === 'folder' ? ' ' + $gettext('(feeds inside will be deleted)') : ''
   if (!window.confirm($gettext('Delete') + ` "${label}"?` + extra)) return
-  try {
-    if (entry.kind === 'feed') await api.deleteFeed((entry.sel as { id: number }).id)
-    else if (entry.kind === 'folder') await api.deleteFolder((entry.sel as { id: number }).id)
-    else if (entry.kind === 'search' && entry.searchId != null) {
-      await api.deleteSearch(entry.searchId)
-      // Solo si la borrada es la que se está ejecutando: borrar otra no debe
-      // cancelar la búsqueda en curso.
-      if (searchQuery.value.trim() === entry.searchQuery) {
-        searchQuery.value = ''
-        detail.value = null
+  const outcome = await applyChange(
+    async () => {
+      if (entry.kind === 'feed') await api.deleteFeed((entry.sel as { id: number }).id)
+      else if (entry.kind === 'folder') await api.deleteFolder((entry.sel as { id: number }).id)
+      else if (entry.kind === 'search' && entry.searchId != null) {
+        await api.deleteSearch(entry.searchId)
+        // Solo si la borrada es la que se está ejecutando: borrar otra no debe
+        // cancelar la búsqueda en curso.
+        if (searchQuery.value.trim() === entry.searchQuery) {
+          searchQuery.value = ''
+          detail.value = null
+        }
       }
+    },
+    async () => {
+      // Si la ruta apunta a lo que acabamos de borrar, se queda colgando. Una
+      // búsqueda guardada no está en la ruta, así que no la arrastra.
+      if (entry.kind !== 'search' && sameSelection(entry.sel, selection.value)) router.push('/news/')
+      await reloadSidebarAndItems()
     }
-    // Si la ruta apunta a lo que acabamos de borrar, se queda colgando. Una
-    // búsqueda guardada no está en la ruta, así que no la arrastra.
-    if (entry.kind !== 'search' && sameSelection(entry.sel, selection.value)) router.push('/news/')
-    await loadSidebar()
-    await loadItems()
-  } catch (e) {
-    error.value = $gettext('Delete failed: ') + apiErrorDetail(e)
-  }
+  )
+  reportChange(outcome, {
+    failed: (e) => $gettext('Delete failed: ') + apiErrorDetail(e),
+    // Borrar una carpeta se lleva por delante los feeds de dentro y no hay
+    // vuelta atrás: decir que falló con todo ya borrado era lo peor de #166.
+    stale: (e) => $gettext('Deleted, but the feed list could not be refreshed: ') + apiErrorDetail(e)
+  })
 }
 
 async function openFilter(entry: NavEntry) {
