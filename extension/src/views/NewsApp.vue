@@ -256,6 +256,7 @@ import {
   rulesForm as rulesForm_,
   scraperForm as scraperForm_
 } from '../lib/feedDialog'
+import { credentialsRequest } from '../lib/credentials'
 import { markReadRequest } from '../lib/markRead'
 import { selectRequest } from '../lib/navigate'
 import { shareAction, shareNotice, shareUrl } from '../lib/share'
@@ -910,13 +911,14 @@ function openCredentials(entry: NavEntry) {
 }
 
 async function saveCredentials() {
-  if (!credUser.value.trim()) {
+  const request = credentialsRequest({ username: credUser.value, password: credPass.value })
+  if (request.kind === 'invalid') {
     error.value = $gettext('Username is required to set credentials')
     return
   }
   credSaving.value = true
   try {
-    await api.setFeedCredentials(credFeedId.value, credUser.value.trim(), credPass.value)
+    await api.setFeedCredentials(credFeedId.value, request.username, request.password)
     credOpen.value = false
     await loadSidebar()
   } catch (e) {

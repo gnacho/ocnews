@@ -24,7 +24,13 @@
         data-testid="cred-pass"
         style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--news-input-border); background: transparent; color: inherit; margin-bottom: 4px"
       />
-      <p style="margin: 0 0 16px; font-size: 11px; opacity: 0.6">{{ $gettext('Leave the password empty to keep the current one.') }}</p>
+      <p style="margin: 0 0 16px; font-size: 11px; opacity: 0.6">
+        {{
+          hint === 'keeps-current'
+            ? $gettext('Leave the password empty to keep the current one.')
+            : $gettext('This feed has no password stored. Leaving the field empty sends the username with an empty password.')
+        }}
+      </p>
       <div style="display: flex; gap: 8px; justify-content: flex-end; align-items: center">
         <oc-button v-if="hasAuth" color-role="secondary" appearance="raw" style="font-size: 13px; color: var(--news-error)" @click="emit('remove')">
           {{ $gettext('Remove credentials') }}
@@ -42,7 +48,15 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ hasAuth: boolean; saving?: boolean }>()
+import { computed } from 'vue'
+
+import { passwordHint } from '../lib/credentials'
+
+const props = defineProps<{ hasAuth: boolean; saving?: boolean }>()
+
+// "Vacío" significa dos cosas distintas según si ya hay contraseña guardada, y
+// la nota decía siempre la primera (#147).
+const hint = computed(() => passwordHint(props.hasAuth))
 
 const user = defineModel<string>('user', { required: true })
 const pass = defineModel<string>('pass', { required: true })
