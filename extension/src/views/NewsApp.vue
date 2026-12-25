@@ -240,6 +240,7 @@ import NoteList from '../components/NoteList.vue'
 import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '../lib/apiError'
 import { buildNavEntries, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
+import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
 import FeedFilterDialog from '../components/FeedFilterDialog.vue'
@@ -739,8 +740,7 @@ async function subscribeDiscovered() {
 
 // Diálogo de texto genérico (sustituye window.prompt, que el host puede
 // suprimir): nueva carpeta, renombrar feed, renombrar carpeta, guardar búsqueda.
-type TextPromptAction = 'newFolder' | 'newSubfolder' | 'renameFeed' | 'renameFolder' | 'saveSearch'
-const textPrompt = ref<{ action: TextPromptAction; title: string; value: string; entryKey?: string } | null>(null)
+const textPrompt = ref<TextPrompt | null>(null)
 const textPromptSaving = ref(false)
 
 function saveCurrentSearch() {
@@ -757,24 +757,19 @@ function createSubfolder(entry: NavEntry) {
 }
 
 async function confirmTextPrompt() {
-  const p = textPrompt.value
-  if (!p || !p.value.trim()) return
+  const request = promptRequest(textPrompt.value, {
+    folders: folders.value,
+    feeds: feeds.value,
+    searchQuery: searchQuery.value
+  })
+  // Campo en blanco: el diálogo se queda abierto para que se pueda escribir.
+  if (request.kind === 'none' && request.reason === 'empty') return
   textPromptSaving.value = true
   try {
-    if (p.action === 'newFolder') {
-      await api.addFolder(p.value.trim())
-    } else if (p.action === 'newSubfolder') {
-      const fo = folders.value.find((x) => `folder-${x.id}` === p.entryKey)
-      await api.addFolder(p.value.trim(), fo?.id ?? null)
-    } else if (p.action === 'renameFeed') {
-      const f = feeds.value.find((x) => `feed-${x.id}` === p.entryKey)
-      if (f) await api.renameFeed(f.id, p.value.trim())
-    } else if (p.action === 'renameFolder') {
-      const fo = folders.value.find((x) => `folder-${x.id}` === p.entryKey)
-      if (fo) await api.renameFolder(fo.id, p.value.trim())
-    } else {
-      await api.addSearch(p.value.trim(), searchQuery.value.trim())
-    }
+    if (request.kind === 'addFolder') await api.addFolder(request.name, request.parentId)
+    else if (request.kind === 'renameFeed') await api.renameFeed(request.feedId, request.title)
+    else if (request.kind === 'renameFolder') await api.renameFolder(request.folderId, request.name)
+    else if (request.kind === 'addSearch') await api.addSearch(request.name, request.query)
     textPrompt.value = null
     await loadSidebar()
   } catch (e) {
