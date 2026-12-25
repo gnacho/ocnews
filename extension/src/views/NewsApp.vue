@@ -45,6 +45,7 @@
       :search-active="searchActive"
       :selected-id="detail?.id ?? null"
       :more-available="moreAvailable"
+      :appending="itemsInFlight > 0"
       :width="listWidth"
       @select="openItem"
       @toggle-unread="toggleUnread"
@@ -240,7 +241,7 @@ import NoteList from '../components/NoteList.vue'
 import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '../lib/apiError'
 import { buildNavEntries, headerUnread, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
-import { BATCH, effectiveReadState, fetchSelection, mergePage } from '../lib/itemQuery'
+import { BATCH, effectiveReadState, fetchSelection, itemLoadAction, mergePage } from '../lib/itemQuery'
 import {
   applyOptimistic,
   performItemCall,
@@ -258,12 +259,8 @@ import {
 } from '../lib/feedDialog'
 import { credentialsRequest } from '../lib/credentials'
 import { markReadRequest } from '../lib/markRead'
-import {
-  fullBodyAction,
-  fullBodyFailureApplies,
-  fullBodyResult,
-  isCurrentRequest
-} from '../lib/fullBody'
+import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
+import { isCurrentRequest } from '../lib/request'
 import { exportPlan, importMessage, importOutcome } from '../lib/opml'
 import { autoReadWithRule, settingsForm as settingsForm_, settingsRequest } from '../lib/settings'
 import { selectRequest } from '../lib/navigate'
@@ -316,6 +313,11 @@ const fullFailed = ref(false)
 let fullRequest = 0
 const sharedUrl = ref('')
 const loading = ref(false)
+// Token de la última petición de lista y cuántas hay en vuelo. El token no es
+// reactivo (solo decide quién manda); el contador sí, porque el botón de
+// "Cargar más" se deshabilita con él (#162).
+let itemsRequest = 0
+const itemsInFlight = ref(0)
 const error = ref('')
 const newFeedUrl = ref('')
 const newFeedAuth = ref(false)
@@ -541,12 +543,22 @@ async function loadSidebar() {
 }
 
 async function loadItems(append = false) {
+  // Una respuesta que ya no manda se descarta ENTERA: lista, cursor, botón de
+  // página siguiente, indicador de carga y banner de error. Antes la que
+  // llegaba la última ganaba, así que cambiar de feed mientras cargaba el
+  // anterior enseñaba los artículos del anterior bajo el nombre del nuevo
+  // (#162).
+  const action = itemLoadAction({ append, inFlight: itemsInFlight.value > 0 })
+  if (action.kind === 'busy') return
+  const token = ++itemsRequest
+  itemsInFlight.value++
   loading.value = !append
   error.value = ''
   try {
     const readStateForFetch = effectiveReadState(selection.value, readState.value)
     if (searchActive.value) {
       const res = await api.search(searchQuery.value.trim(), { readState: readStateForFetch, batchSize: 100, oldestFirst: oldestFirst.value })
+      if (!isCurrentRequest(token, itemsRequest)) return
       items.value = res.items
       moreAvailable.value = false
       if (!append) listIndex.value = -1
@@ -561,6 +573,7 @@ async function loadItems(append = false) {
       // cursor clavado (#132).
       offset: append ? cursor.value : undefined
     })
+    if (!isCurrentRequest(token, itemsRequest)) return
     const merged = mergePage({
       previous: append ? items.value : [],
       page: res.items,
@@ -573,9 +586,14 @@ async function loadItems(append = false) {
     moreAvailable.value = merged.more
     if (!append) listIndex.value = -1
   } catch (e) {
-    error.value = $gettext('Could not load items: ') + apiErrorDetail(e)
+    // El error de un feed que el usuario ya ha dejado no se pinta sobre el que
+    // está mirando ahora.
+    if (isCurrentRequest(token, itemsRequest)) {
+      error.value = $gettext('Could not load items: ') + apiErrorDetail(e)
+    }
   } finally {
-    loading.value = false
+    itemsInFlight.value--
+    if (isCurrentRequest(token, itemsRequest)) loading.value = false
   }
 }
 

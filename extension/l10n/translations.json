@@ -103,6 +103,7 @@
     "Links inside articles lose their campaign tags. The aggressive mode also skips affiliate and shortener hops when the destination is visible in the link.": "Los enlaces dentro de los artículos pierden las etiquetas de campaña. El modo agresivo además salta los intermediarios de afiliados y acortadores cuando el destino es visible en el enlace.",
     "Links inside articles lose tracking and affiliate tags, and redirectors are replaced by their visible destination. Nothing is fetched from the network.": "Los enlaces de los artículos pierden el seguimiento y las etiquetas de afiliado, y los redireccionadores se sustituyen por su destino visible. No se hace ninguna petición a la red.",
     "Load more": "Cargar más",
+    "Loading...": "Cargando...",
     "Loading…": "Cargando…",
     "Mark all read": "Marcar todo como leído",
     "Mark as read": "Marcar como leído",

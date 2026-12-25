@@ -70,15 +70,3 @@ export function fullBodyFailureApplies(
   // Sin lector abierto currentItemId es null, que nunca es === a un id.
   return currentItemId === requestedFor
 }
-
-/**
- * Si esta petición sigue siendo la que manda sobre el indicador de carga.
- *
- * Comparar el id del artículo no basta: volver al mismo artículo mientras su
- * primera extracción sigue en vuelo deja dos peticiones vivas, y la que
- * termina antes apagaría el indicador de la otra. Un token por petición no
- * tiene ese caso.
- */
-export function isCurrentRequest(token: number, latestToken: number): boolean {
-  return token === latestToken
-}
