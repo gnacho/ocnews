@@ -240,6 +240,7 @@ import NoteList from '../components/NoteList.vue'
 import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '../lib/apiError'
 import { buildNavEntries, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
+import { BATCH, effectiveReadState, fetchSelection, mergePage } from '../lib/itemQuery'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
@@ -305,6 +306,8 @@ const sidebarRef = ref<InstanceType<typeof SidebarNav> | null>(null)
 const readState = ref<ReadState>('unread')
 const oldestFirst = ref(false)
 const moreAvailable = ref(false)
+// Por dónde pedir la página siguiente, según la última respuesta del servidor.
+const cursor = ref<number | undefined>(undefined)
 const searchQuery = ref('')
 const noteListRef = ref<InstanceType<typeof NoteList> | null>(null)
 
@@ -387,8 +390,6 @@ const discoverPickerOpen = ref(false)
 const discoverCandidates = ref<DiscoveredFeed[]>([])
 const discoverSelected = ref(0)
 const discoverSubscribing = ref(false)
-
-const BATCH = 50
 
 const selection = computed<Selection>(() =>
   selectionFromRoute(route.value.name, route.value.params)
@@ -482,26 +483,34 @@ async function loadItems(append = false) {
   loading.value = !append
   error.value = ''
   try {
-    // Starred forces "all": a starred article you have read is still
-    // starred, and hiding it there would be a new way to lose things.
-    const effectiveReadState = selection.value.kind === 'starred' ? 'all' : readState.value
+    const readStateForFetch = effectiveReadState(selection.value, readState.value)
     if (searchActive.value) {
-      const res = await api.search(searchQuery.value.trim(), { readState: effectiveReadState, batchSize: 100, oldestFirst: oldestFirst.value })
+      const res = await api.search(searchQuery.value.trim(), { readState: readStateForFetch, batchSize: 100, oldestFirst: oldestFirst.value })
       items.value = res.items
       moreAvailable.value = false
       if (!append) listIndex.value = -1
       return
     }
-    const selForFetch: Selection = selection.value.kind === 'podcasts' ? { kind: 'all' } : selection.value
-    const offset = append ? (oldestFirst.value ? Math.max(...items.value.map((i) => i.id)) : Math.min(...items.value.map((i) => i.id))) : undefined
-    const res = await api.items(selForFetch, { readState: effectiveReadState, batchSize: BATCH, oldestFirst: oldestFirst.value, offset })
-    let fetched = append ? [...items.value, ...res.items] : res.items
-    if (selection.value.kind === 'podcasts') {
-      fetched = fetched.filter((i) => podcastIds.value.has(i.feedId))
-    }
-    items.value = fetched
+    const res = await api.items(fetchSelection(selection.value), {
+      readState: readStateForFetch,
+      batchSize: BATCH,
+      oldestFirst: oldestFirst.value,
+      // El cursor es el de la última página que devolvió el servidor, no el de
+      // la lista en pantalla: en podcasts se filtra aquí y mirarla dejaba el
+      // cursor clavado (#132).
+      offset: append ? cursor.value : undefined
+    })
+    const merged = mergePage({
+      previous: append ? items.value : [],
+      page: res.items,
+      selection: selection.value,
+      podcastIds: podcastIds.value,
+      oldestFirst: oldestFirst.value
+    })
+    items.value = merged.items
+    cursor.value = merged.cursor
+    moreAvailable.value = merged.more
     if (!append) listIndex.value = -1
-    moreAvailable.value = res.items.length >= BATCH
   } catch (e) {
     error.value = $gettext('Could not load items: ') + apiErrorDetail(e)
   } finally {

@@ -110,6 +110,21 @@ describe('items()', () => {
     })
   })
 
+  it('leaves the offset out when there is no cursor', async () => {
+    // The view passes `offset: append ? cursor.value : undefined`, so the key
+    // is present and undefined on a first load. It must not travel as the
+    // string "undefined".
+    const api = useNewsApi()
+    await api.items({ kind: 'all' }, { batchSize: 50, offset: undefined })
+    expect(queryOf(lastGetUrl())).toEqual({
+      type: '3',
+      readState: 'unread',
+      getRead: 'false',
+      batchSize: '50',
+      oldestFirst: 'false'
+    })
+  })
+
   it('returns the body it received', async () => {
     const api = useNewsApi()
     httpAuthenticated.get.mockResolvedValue({ data: { items: [{ id: 1 }] }, headers: JSON_HEADERS })
