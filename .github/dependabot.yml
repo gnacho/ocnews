@@ -25,6 +25,38 @@ updates:
           - '@opencloud-eu/*'
         update-types:
           - major
+      # That group existed and the vitest pair still cost a hand-written #209,
+      # because the same reasoning was never applied to the other families
+      # here. The peers are exact versions, not ranges:
+      #
+      #   @vitest/coverage-v8@5.1.2   peer: { vitest: "5.1.2" }
+      #   @vitest/coverage-v8@4.1.12  peer: { vitest: "4.1.12" }
+      #
+      # So #202 and #204 each left an unsatisfiable peer and neither merge
+      # order was valid. Stricter than the i18next pair in the sibling repos,
+      # where at least one order briefly worked.
+      vitest-major:
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
+        update-types:
+          - major
+      # vue-router@5.7.7 peers vue at '^3.5.34 || ^3.6.0-0 || ^4.0.0-0' and
+      # @vitejs/plugin-vue@6.1.2 peers vue at '^3.2.25 || ^3.6.0-rc.15', so
+      # both have to cross a Vue major with the framework.
+      #
+      # vue-tsc is deliberately NOT here despite the name, and a 'vue*' pattern
+      # would have included it. It peers only 'typescript: >=5.0.0' and nothing
+      # from Vue at all - it ships from vuejs/language-tools on its own track,
+      # currently 3.4.4 against vue 3.5.48. Grouping it would hold a Vue major
+      # hostage to an unrelated tool.
+      vue-major:
+        patterns:
+          - 'vue'
+          - 'vue-router'
+          - '@vitejs/plugin-vue'
+        update-types:
+          - major
 
   - package-ecosystem: gomod
     directory: /backend
