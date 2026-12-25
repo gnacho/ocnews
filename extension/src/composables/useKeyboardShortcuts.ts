@@ -10,6 +10,9 @@ import { onMounted, onUnmounted } from 'vue'
 export const ESCAPE_ORDER = [
   'shortcuts',
   'filter',
+  'rules',
+  'autoRead',
+  'scraper',
   'retention',
   'settings',
   'discoverPicker',
@@ -54,7 +57,14 @@ export interface KeyPress {
 }
 
 export interface ShortcutContext {
-  open: Partial<Record<Dialog, boolean>>
+  /**
+   * Qué hay abierto ahora mismo.
+   *
+   * Total a propósito: añadir un diálogo a ESCAPE_ORDER sin informarlo desde la
+   * vista es un error de compilación. Tres se habían quedado fuera y para los
+   * atajos no existían (#149).
+   */
+  open: Record<Dialog, boolean>
   hasDetail: boolean
   itemCount: number
   unreadCount: number
@@ -76,6 +86,20 @@ const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
 function isTyping(e: KeyPress): boolean {
   return TYPING_TAGS.has(e.targetTag ?? '') || e.isContentEditable === true
+}
+
+/**
+ * Reads the open flags off a registry of dialogs.
+ *
+ * The view keeps one entry per dialog with how to read and how to close it, so
+ * the list is written once instead of three times.
+ */
+export function dialogsOpen(
+  registry: Record<Dialog, { isOpen: () => boolean }>
+): Record<Dialog, boolean> {
+  const open = {} as Record<Dialog, boolean>
+  for (const dialog of ESCAPE_ORDER) open[dialog] = registry[dialog].isOpen()
+  return open
 }
 
 /** The frontmost open dialog, which is the one Escape closes. */
@@ -106,6 +130,17 @@ export function resolveShortcut(e: KeyPress, ctx: ShortcutContext): ShortcutResu
   if (e.ctrlKey || e.metaKey || e.altKey) return keep({ kind: 'none' })
 
   const key = e.key.toLowerCase()
+
+  // Con un diálogo delante, los atajos de la pantalla de atrás no corren: `a`
+  // marcaba leída la cuenta entera y `j`/`k` cambiaban el artículo abierto
+  // detrás del modal (#149). Nueve de los once diálogos no enfocan nada al
+  // abrirse, así que el foco se queda en body y esto pasaba sin más.
+  const frontmost = topmostDialog(ctx.open)
+  if (frontmost) {
+    // La ayuda se abre y se cierra con la misma tecla: ese es su sentido.
+    const togglesHelp = key === '?' && frontmost === 'shortcuts'
+    if (!togglesHelp) return settle({ kind: 'none' })
+  }
 
   // `g` then a letter. A `g` that is not followed in time is simply forgotten,
   // and a second key that is not a jump target falls through to the table

@@ -278,7 +278,12 @@ import MoveFeedDialog from '../components/MoveFeedDialog.vue'
 import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
 import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState } from '../api'
 import { useListWidth } from '../composables/useListWidth'
-import { useKeyboardShortcuts, type GoTarget } from '../composables/useKeyboardShortcuts'
+import {
+  dialogsOpen,
+  useKeyboardShortcuts,
+  type Dialog,
+  type GoTarget
+} from '../composables/useKeyboardShortcuts'
 import { useReaderTheme } from '../composables/useReaderTheme'
 import { useAppFavicon } from '../composables/useAppFavicon'
 
@@ -572,20 +577,31 @@ const GO_KIND: Record<GoTarget, NavEntry['kind']> = {
   podcasts: 'podcasts'
 }
 
+// Un solo registro de diálogos: antes estaban escritos dos veces (este objeto y
+// una cadena de if/else para cerrarlos), más una tercera en ESCAPE_ORDER, y tres
+// se habían quedado fuera de dos de las tres (#149).
+const DIALOGS: Record<Dialog, { isOpen: () => boolean; close: () => void }> = {
+  shortcuts: { isOpen: () => showShortcuts.value, close: () => (showShortcuts.value = false) },
+  filter: { isOpen: () => filterOpen.value, close: () => (filterOpen.value = false) },
+  rules: { isOpen: () => rulesOpen.value, close: () => (rulesOpen.value = false) },
+  autoRead: { isOpen: () => autoReadOpen.value, close: () => (autoReadOpen.value = false) },
+  scraper: { isOpen: () => scraperOpen.value, close: () => (scraperOpen.value = false) },
+  retention: { isOpen: () => retentionOpen.value, close: () => (retentionOpen.value = false) },
+  settings: { isOpen: () => settingsOpen.value, close: () => (settingsOpen.value = false) },
+  discoverPicker: {
+    isOpen: () => discoverPickerOpen.value,
+    close: () => (discoverPickerOpen.value = false)
+  },
+  addFeed: { isOpen: () => addFeedOpen.value, close: () => (addFeedOpen.value = false) },
+  textPrompt: { isOpen: () => textPrompt.value != null, close: () => (textPrompt.value = null) },
+  move: { isOpen: () => moveOpen.value, close: () => (moveOpen.value = false) },
+  credentials: { isOpen: () => credOpen.value, close: () => (credOpen.value = false) },
+  menu: { isOpen: () => openMenu.value !== '', close: () => (openMenu.value = '') }
+}
+
 useKeyboardShortcuts(
   () => ({
-    open: {
-      shortcuts: showShortcuts.value,
-      filter: filterOpen.value,
-      retention: retentionOpen.value,
-      settings: settingsOpen.value,
-      discoverPicker: discoverPickerOpen.value,
-      addFeed: addFeedOpen.value,
-      textPrompt: textPrompt.value != null,
-      move: moveOpen.value,
-      credentials: credOpen.value,
-      menu: openMenu.value !== ''
-    },
+    open: dialogsOpen(DIALOGS),
     hasDetail: detail.value != null,
     itemCount: items.value.length,
     unreadCount: unreadCount.value,
@@ -594,18 +610,7 @@ useKeyboardShortcuts(
     )
   }),
   {
-    close: ({ dialog }) => {
-      if (dialog === 'shortcuts') showShortcuts.value = false
-      else if (dialog === 'filter') filterOpen.value = false
-      else if (dialog === 'retention') retentionOpen.value = false
-      else if (dialog === 'settings') settingsOpen.value = false
-      else if (dialog === 'discoverPicker') discoverPickerOpen.value = false
-      else if (dialog === 'addFeed') addFeedOpen.value = false
-      else if (dialog === 'textPrompt') textPrompt.value = null
-      else if (dialog === 'move') moveOpen.value = false
-      else if (dialog === 'credentials') credOpen.value = false
-      else if (dialog === 'menu') openMenu.value = ''
-    },
+    close: ({ dialog }) => DIALOGS[dialog].close(),
     navigate: ({ delta }) => navList(delta),
     go: ({ target }) => {
       const entry = navEntries.value.find((x) => x.kind === GO_KIND[target])

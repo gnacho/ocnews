@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   ESCAPE_ORDER,
   G_SEQUENCE_MS,
+  dialogsOpen,
   type Dialog,
   type GoTarget,
   type KeyPress,
@@ -16,9 +17,20 @@ import {
 
 const ALL_GO_TARGETS: readonly GoTarget[] = ['all', 'starred', 'podcasts']
 
+/**
+ * The open map is total, so a test that cares about one dialog still has to
+ * say the rest are shut. That is the point: a dialog added to ESCAPE_ORDER and
+ * not reported by the view is a compile error (#149).
+ */
+function opened(...dialogs: Dialog[]): Record<Dialog, boolean> {
+  const open = {} as Record<Dialog, boolean>
+  for (const dialog of ESCAPE_ORDER) open[dialog] = dialogs.includes(dialog)
+  return open
+}
+
 function context(over: Partial<ShortcutContext> = {}): ShortcutContext {
   return {
-    open: {},
+    open: opened(),
     hasDetail: false,
     itemCount: 10,
     unreadCount: 5,
@@ -49,9 +61,105 @@ describe('topmostDialog', () => {
   })
 })
 
+describe('dialogsOpen', () => {
+  function registry(...openOnes: Dialog[]) {
+    const reg = {} as Record<Dialog, { isOpen: () => boolean }>
+    for (const dialog of ESCAPE_ORDER) reg[dialog] = { isOpen: () => openOnes.includes(dialog) }
+    return reg
+  }
+
+  it('reads every dialog in the order, not only the ones that are open', () => {
+    const open = dialogsOpen(registry('filter'))
+    expect(Object.keys(open).sort()).toEqual([...ESCAPE_ORDER].sort())
+    expect(open.filter).toBe(true)
+    expect(open.rules).toBe(false)
+  })
+
+  it('asks the registry rather than trusting a cached value', () => {
+    // The view's flags change on every click, so this is read per keypress.
+    let shown = false
+    const reg = registry()
+    reg.settings = { isOpen: () => shown }
+    expect(dialogsOpen(reg).settings).toBe(false)
+    shown = true
+    expect(dialogsOpen(reg).settings).toBe(true)
+  })
+
+  it('covers the three dialogs that used to be missing', () => {
+    // #149: rules, autoRead and scraper were in neither ESCAPE_ORDER nor the
+    // view's open object, so for the shortcuts they did not exist.
+    for (const dialog of ['rules', 'autoRead', 'scraper'] as const) {
+      expect(ESCAPE_ORDER).toContain(dialog)
+      expect(dialogsOpen(registry(dialog))[dialog]).toBe(true)
+      expect(topmostDialog(opened(dialog))).toBe(dialog)
+    }
+  })
+})
+
+describe('a dialog swallows the shortcuts behind it', () => {
+  const BEHIND = ['j', 'k', 'n', 'p', 'o', 'enter', 'm', 'f', 'v', 'a', 'r', '/', 'g'] as const
+
+  it('fires nothing from the screen behind while a dialog is open', () => {
+    // #149: nine of the eleven dialogs focus nothing when they open, so the
+    // focus sits on body and every one of these was live. `a` is the
+    // account-wide mark-read call from #134, with no confirmation.
+    for (const key of BEHIND) {
+      const result = press(key, { targetTag: 'DIV' }, { open: opened('retention'), hasDetail: true })
+      expect(result.action, `key ${key}`).toEqual({ kind: 'none' })
+    }
+  })
+
+  it('fires them again once nothing is open', () => {
+    expect(press('a', { targetTag: 'DIV' }, { open: opened() }).action).toEqual({ kind: 'markAllRead' })
+    expect(press('r', { targetTag: 'DIV' }, { open: opened() }).action).toEqual({ kind: 'refresh' })
+  })
+
+  it('forgets a pending g sequence instead of completing it behind the dialog', () => {
+    const result = resolveShortcut(
+      { key: 'u', targetTag: 'DIV' },
+      context({ open: opened('settings'), gPressedAt: 999_000, now: 999_500 })
+    )
+    expect(result.action).toEqual({ kind: 'none' })
+    expect(result.gPressedAt).toBe(0)
+  })
+
+  it('still lets the help close with the same key that opened it', () => {
+    expect(press('?', { targetTag: 'DIV' }, { open: opened('shortcuts') }).action).toEqual({
+      kind: 'toggleShortcuts'
+    })
+  })
+
+  it('does not open the help on top of another dialog', () => {
+    for (const dialog of ESCAPE_ORDER.filter((d) => d !== 'shortcuts')) {
+      expect(press('?', { targetTag: 'DIV' }, { open: opened(dialog) }).action).toEqual({
+        kind: 'none'
+      })
+    }
+  })
+
+  it('closes the help with ? even when something else is open underneath', () => {
+    // shortcuts is first in ESCAPE_ORDER, so it is the frontmost whenever it
+    // is open, and ? agrees with what Escape would close. My first version of
+    // this test assumed the menu was in front and asserted the opposite.
+    expect(press('?', { targetTag: 'DIV' }, { open: opened('shortcuts', 'menu') }).action).toEqual({
+      kind: 'toggleShortcuts'
+    })
+    expect(topmostDialog(opened('shortcuts', 'menu'))).toBe('shortcuts')
+  })
+
+  it('leaves Escape working, which is the way out', () => {
+    for (const dialog of ESCAPE_ORDER) {
+      expect(press('Escape', { targetTag: 'DIV' }, { open: opened(dialog) }).action).toEqual({
+        kind: 'close',
+        dialog
+      })
+    }
+  })
+})
+
 describe('Escape', () => {
   it('closes the frontmost dialog and nothing else', () => {
-    expect(press('Escape', {}, { open: { settings: true, move: true } }).action).toEqual({
+    expect(press('Escape', {}, { open: opened('settings', 'move') }).action).toEqual({
       kind: 'close',
       dialog: 'settings'
     })
@@ -62,7 +170,7 @@ describe('Escape', () => {
   })
 
   it('still works while typing, which is how a dialog with a field is closed', () => {
-    const r = press('Escape', { targetTag: 'INPUT' }, { open: { addFeed: true } })
+    const r = press('Escape', { targetTag: 'INPUT' }, { open: opened('addFeed') })
     expect(r.action).toEqual({ kind: 'close', dialog: 'addFeed' })
   })
 
@@ -275,7 +383,7 @@ describe('useKeyboardShortcuts on a mounted view', () => {
   }
 
   const baseContext = (over: Partial<ShortcutContext> = {}) => ({
-    open: {} as Partial<Record<Dialog, boolean>>,
+    open: opened(),
     hasDetail: false,
     itemCount: 10,
     unreadCount: 5,
@@ -368,7 +476,7 @@ describe('useKeyboardShortcuts on a mounted view', () => {
 
   it('reads the event target, so a keypress in a field is left alone', () => {
     const h = handlers()
-    const wrapper = mountWith(() => baseContext({ open: { addFeed: true } }), h)
+    const wrapper = mountWith(() => baseContext({ open: opened('addFeed') }), h)
 
     const input = document.createElement('input')
     document.body.appendChild(input)
@@ -388,7 +496,7 @@ describe('useKeyboardShortcuts on a mounted view', () => {
 
   it('closes the frontmost dialog from a real Escape', () => {
     const h = handlers()
-    const wrapper = mountWith(() => baseContext({ open: { settings: true, move: true } }), h)
+    const wrapper = mountWith(() => baseContext({ open: opened('settings', 'move') }), h)
 
     type('Escape')
     expect(h.close).toHaveBeenCalledWith({ kind: 'close', dialog: 'settings' })
