@@ -250,6 +250,7 @@ import {
   type OptimisticPlan
 } from '../lib/itemMutation'
 import { markReadRequest } from '../lib/markRead'
+import { shareAction, shareNotice, shareUrl } from '../lib/share'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
@@ -936,10 +937,12 @@ function openOriginal() {
 // Compartir artículo con URL pública (#43): crea el token, copia el enlace y
 // permite revocarlo con un segundo clic.
 async function toggleShare() {
-  if (!detail.value) return
-  if (sharedUrl.value) {
+  const item = detail.value
+  const action = shareAction({ hasItem: !!item, sharedUrl: sharedUrl.value })
+  if (!item || action.kind === 'none') return
+  if (action.kind === 'unshare') {
     try {
-      await api.unshareItem(detail.value.id)
+      await api.unshareItem(item.id)
       sharedUrl.value = ''
     } catch (e) {
       error.value = $gettext('Could not stop sharing: ') + apiErrorDetail(e)
@@ -947,15 +950,23 @@ async function toggleShare() {
     return
   }
   try {
-    const res = await api.shareItem(detail.value.id)
-    const url = window.location.origin + res.share.url
+    const res = await api.shareItem(item.id)
+    const url = shareUrl(window.location.origin, res.share.url)
     sharedUrl.value = url
+    let copied = true
     try {
       await navigator.clipboard.writeText(url)
     } catch {
-      /* sin permiso de portapapeles: se muestra el enlace como aviso */
+      copied = false
     }
-    error.value = $gettext('Share link copied')
+    // Sin portapapeles el enlace va en el propio aviso: no se enseña en ningún
+    // otro sitio, así que decir "copiado" dejaba el artículo público y su
+    // dirección fuera del alcance del usuario (#140).
+    const notice = shareNotice({ url, copied })
+    error.value =
+      notice.kind === 'copied'
+        ? $gettext('Share link copied')
+        : $gettext('Share link: ') + notice.url
   } catch (e) {
     error.value = $gettext('Could not share article: ') + apiErrorDetail(e)
   }
