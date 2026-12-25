@@ -239,6 +239,7 @@ import SettingsDialog from '../components/SettingsDialog.vue'
 import NoteList from '../components/NoteList.vue'
 import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '../lib/apiError'
 import { buildNavEntries, type NavEntry } from '../lib/nav'
+import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
 import FeedFilterDialog from '../components/FeedFilterDialog.vue'
@@ -388,14 +389,9 @@ const discoverSubscribing = ref(false)
 
 const BATCH = 50
 
-const selection = computed<Selection>(() => {
-  const r = route.value
-  if (r.name === 'news-feed') return { kind: 'feed', id: Number(r.params.feedId) }
-  if (r.name === 'news-folder') return { kind: 'folder', id: Number(r.params.folderId) }
-  if (r.name === 'news-starred') return { kind: 'starred' }
-  if (r.name === 'news-podcasts') return { kind: 'podcasts' }
-  return { kind: 'all' }
-})
+const selection = computed<Selection>(() =>
+  selectionFromRoute(route.value.name, route.value.params)
+)
 
 const podcastFeeds = computed(() => feeds.value.filter((f) => f.isPodcast))
 const podcastIds = computed(() => new Set(podcastFeeds.value.map((f) => f.id)))
@@ -448,19 +444,14 @@ const totalUnread = computed(() => feeds.value.reduce((a, f) => a + f.unreadCoun
 const unreadCount = computed(() =>
   selection.value.kind === 'starred' ? starredCount.value : items.value.filter((i) => i.unread).length
 )
-const currentTitle = computed(() => {
-  const e = navEntries.value.find((e) => JSON.stringify(e.sel) === JSON.stringify(selection.value))
-  return e?.label ?? $gettext('News')
-})
+// Una sola respuesta a "qué está seleccionado": el resalte de la barra lateral
+// y el título de la cabecera salen de aquí, no de dos cálculos que discrepan (#127).
+const activeNavEntry = computed(() =>
+  activeEntry(navEntries.value, selection.value, searchQuery.value)
+)
 
-const activeEntryKey = computed(() => navEntries.value.find((entry) => isActive(entry))?.key ?? '')
-
-function isActive(entry: NavEntry) {
-  if (entry.kind === 'search') {
-    return searchActive.value && searchQuery.value.trim() === entry.searchQuery
-  }
-  return JSON.stringify(entry.sel) === JSON.stringify(selection.value)
-}
+const activeEntryKey = computed(() => activeNavEntry.value?.key ?? '')
+const currentTitle = computed(() => activeNavEntry.value?.label ?? $gettext('News'))
 
 function select(entry: NavEntry) {
   detail.value = null
@@ -950,12 +941,16 @@ async function deleteEntry(entry: NavEntry) {
     else if (entry.kind === 'folder') await api.deleteFolder((entry.sel as { id: number }).id)
     else if (entry.kind === 'search' && entry.searchId != null) {
       await api.deleteSearch(entry.searchId)
-      if (searchActive.value) {
+      // Solo si la borrada es la que se está ejecutando: borrar otra no debe
+      // cancelar la búsqueda en curso.
+      if (searchQuery.value.trim() === entry.searchQuery) {
         searchQuery.value = ''
         detail.value = null
       }
     }
-    if (isActive(entry)) router.push('/news/')
+    // Si la ruta apunta a lo que acabamos de borrar, se queda colgando. Una
+    // búsqueda guardada no está en la ruta, así que no la arrastra.
+    if (entry.kind !== 'search' && sameSelection(entry.sel, selection.value)) router.push('/news/')
     await loadSidebar()
     await loadItems()
   } catch (e) {
