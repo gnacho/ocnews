@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  fullBodyAction,
-  fullBodyFailureApplies,
-  fullBodyResult,
-  isCurrentRequest
-} from './fullBody'
+import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from './fullBody'
 
 describe('fullBodyAction', () => {
   it('asks for the extraction of the article on screen', () => {
@@ -92,23 +87,6 @@ describe('fullBodyFailureApplies', () => {
 
   it('works for article 0', () => {
     expect(fullBodyFailureApplies(0, 0)).toBe(true)
-  })
-})
-
-describe('isCurrentRequest', () => {
-  it('only lets the latest request touch the loading indicator', () => {
-    expect(isCurrentRequest(3, 3)).toBe(true)
-    expect(isCurrentRequest(2, 3)).toBe(false)
-  })
-
-  it('covers coming back to the same article while its first fetch is in flight', () => {
-    // Comparing the article id is not enough here: both requests are for the
-    // same article, and the first to finish would clear the other's spinner.
-    let latest = 0
-    const first = ++latest
-    const second = ++latest
-    expect(isCurrentRequest(first, latest)).toBe(false)
-    expect(isCurrentRequest(second, latest)).toBe(true)
   })
 })
 

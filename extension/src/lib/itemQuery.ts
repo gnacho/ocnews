@@ -98,3 +98,35 @@ export function mergePage(input: {
     more: hasMore(input.page)
   }
 }
+
+export interface ItemLoadState {
+  /** Si se está pidiendo la página siguiente en vez de la lista de cero. */
+  append: boolean
+  /** Si ya hay una petición de lista en vuelo. */
+  inFlight: boolean
+}
+
+export type ItemLoadAction =
+  /** Pedir la lista desde el principio; supersede a lo que haya en vuelo. */
+  | { kind: 'load' }
+  /** Pedir la página siguiente. */
+  | { kind: 'append' }
+  /** Hay una petición en curso: pulsar otra vez no lanza otra. */
+  | { kind: 'busy' }
+
+/**
+ * Qué hace una petición de lista con otra ya en vuelo.
+ *
+ * Una carga de cero NO se rechaza: cambiar de feed mientras carga el anterior
+ * es justo lo que tiene que funcionar, y la que llega después manda. Pero un
+ * append sí, por dos razones: `cursor` solo se mueve cuando vuelve una
+ * respuesta, así que dos appends salen con el MISMO offset y `mergePage`
+ * concatena sin deduplicar - la página entera aparecía dos veces, con ids
+ * repetidos en `:key` (#162) - y añadir sobre una lista que está a punto de
+ * ser reemplazada no significa nada.
+ */
+export function itemLoadAction(state: ItemLoadState): ItemLoadAction {
+  if (!state.append) return { kind: 'load' }
+  if (state.inFlight) return { kind: 'busy' }
+  return { kind: 'append' }
+}

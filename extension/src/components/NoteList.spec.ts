@@ -67,6 +67,7 @@ function mountList(props: Record<string, unknown> = {}) {
       searchActive: false,
       selectedId: null,
       moreAvailable: false,
+      appending: false,
       width: 380,
       readState: 'unread' as const,
       oldestFirst: false,
@@ -165,6 +166,24 @@ describe('NoteList', () => {
     expect(wrapper.emitted('loadMore')).toHaveLength(1)
   })
 
+  it('refuses a second press while the page is loading, and says so', () => {
+    // Both requests went out with the same offset, and mergePage concatenates
+    // without deduplicating, so the whole page appeared twice with repeated
+    // ids in :key (#162). The refusal has to be visible, or pressing again
+    // just looks broken.
+    const wrapper = mountList({ moreAvailable: true, appending: true })
+    const more = wrapper.findAll('button').find((b) => b.text() === 'Loading...')!
+    expect(more).toBeDefined()
+    expect(more.attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('button').some((b) => b.text() === 'Load more')).toBe(false)
+  })
+
+  it('offers the button again once the page has arrived', () => {
+    const wrapper = mountList({ moreAvailable: true, appending: false })
+    const more = wrapper.findAll('button').find((b) => b.text() === 'Load more')!
+    expect(more.attributes('disabled')).toBeUndefined()
+  })
+
   it('exposes focusSearch for the keyboard shortcuts', () => {
     const wrapper = mount(NoteList, {
       props: {
@@ -177,6 +196,7 @@ describe('NoteList', () => {
         searchActive: false,
         selectedId: null,
         moreAvailable: false,
+        appending: false,
         width: 380,
         readState: 'unread' as const,
         oldestFirst: false,

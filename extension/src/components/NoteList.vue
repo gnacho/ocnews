@@ -142,8 +142,13 @@
         </button>
       </li>
       <li v-if="moreAvailable" style="padding: 12px; text-align: center; list-style: none">
-        <oc-button color-role="secondary" appearance="filled" @click="emit('loadMore')">
-          {{ $gettext('Load more') }}
+        <oc-button
+          color-role="secondary"
+          appearance="filled"
+          :disabled="appending"
+          @click="emit('loadMore')"
+        >
+          {{ appending ? $gettext('Loading...') : $gettext('Load more') }}
         </oc-button>
       </li>
     </ul>
@@ -168,6 +173,8 @@ const props = defineProps<{
   searchActive: boolean
   selectedId: number | null
   moreAvailable: boolean
+  /** Si la página siguiente se está cargando: el botón no acepta otra. */
+  appending: boolean
   width: number
 }>()
 

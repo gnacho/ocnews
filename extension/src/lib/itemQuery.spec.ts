@@ -7,6 +7,7 @@ import {
   effectiveReadState,
   fetchSelection,
   hasMore,
+  itemLoadAction,
   mergePage,
   pageCursor,
   visibleItems
@@ -293,5 +294,25 @@ describe('paginating Podcasts end to end', () => {
     }
     expect(merged.items).toHaveLength(20)
     expect(merged.more).toBe(false)
+  })
+})
+
+describe('itemLoadAction', () => {
+  it('loads from scratch with nothing in flight', () => {
+    expect(itemLoadAction({ append: false, inFlight: false })).toEqual({ kind: 'load' })
+  })
+
+  it('lets a fresh load supersede one already in flight', () => {
+    // #162: this is the case that has to work. Changing feed while the
+    // previous one loads cannot be refused - refusing it would leave the list
+    // showing the feed the user just left.
+    expect(itemLoadAction({ append: true, inFlight: false })).toEqual({ kind: 'append' })
+    expect(itemLoadAction({ append: false, inFlight: true })).toEqual({ kind: 'load' })
+  })
+
+  it('refuses a second page while one is being fetched', () => {
+    // cursor only moves when a response arrives, so both requests went out
+    // with the same offset and mergePage concatenated the page twice.
+    expect(itemLoadAction({ append: true, inFlight: true })).toEqual({ kind: 'busy' })
   })
 })
