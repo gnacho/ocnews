@@ -185,7 +185,13 @@ export function useNewsApi() {
     },
     search: (
       query: string,
-      opts: { batchSize?: number; readState?: ReadState; oldestFirst?: boolean } = {}
+      opts: {
+        batchSize?: number
+        readState?: ReadState
+        oldestFirst?: boolean
+        /** Id del último resultado que ya se tiene, para la página siguiente. */
+        offset?: number
+      } = {}
     ) => {
       const readState = opts.readState ?? 'all'
       const params: Record<string, string> = {
@@ -195,6 +201,7 @@ export function useNewsApi() {
         batchSize: String(opts.batchSize ?? 100),
         oldestFirst: String(opts.oldestFirst ?? false)
       }
+      if (opts.offset) params.offset = String(opts.offset)
       return get('/items/search', params) as Promise<{ items: Item[] }>
     },
     markRead: (id: number) => post(`/items/${id}/read`),
@@ -280,7 +287,13 @@ export function useNewsApi() {
       client.httpAuthenticated.delete(`${BASE}/searches/${searchId}`),
     savedSearchItems: (
       searchId: number,
-      opts: { batchSize?: number; readState?: ReadState; oldestFirst?: boolean } = {}
+      opts: {
+        batchSize?: number
+        readState?: ReadState
+        oldestFirst?: boolean
+        /** Id del último resultado que ya se tiene, para la página siguiente. */
+        offset?: number
+      } = {}
     ): Promise<{ items: Item[] }> => {
       const readState = opts.readState ?? 'all'
       const params: Record<string, string> = {
@@ -289,6 +302,7 @@ export function useNewsApi() {
         batchSize: String(opts.batchSize ?? 100),
         oldestFirst: String(opts.oldestFirst ?? false)
       }
+      if (opts.offset) params.offset = String(opts.offset)
       return get(`/searches/${searchId}/items`, params) as Promise<{ items: Item[] }>
     },
     autoRead: (): Promise<{ rules: AutoReadRule[] }> => get('/auto-read'),

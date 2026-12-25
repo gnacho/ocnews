@@ -249,6 +249,28 @@ describe('read state', () => {
     expect(lastGetUrl()).toContain(`${BASE}/searches/7/items`)
     expect(queryOf(lastGetUrl())).toMatchObject({ readState: 'read', getRead: 'true' })
   })
+
+  it('carries the cursor of the previous page so a search can be paginated', async () => {
+    // Without it the second page is the first page again, so everything past
+    // the first batch is unreachable (#176).
+    const api = useNewsApi()
+    await api.search('cafe', { batchSize: 50, offset: 940 })
+    expect(queryOf(lastGetUrl())).toMatchObject({ batchSize: '50', offset: '940' })
+  })
+
+  it('carries the cursor for a saved search too', async () => {
+    const api = useNewsApi()
+    await api.savedSearchItems(7, { offset: 940 })
+    expect(queryOf(lastGetUrl())).toMatchObject({ offset: '940' })
+  })
+
+  it('sends no cursor for the first page', async () => {
+    const api = useNewsApi()
+    await api.search('cafe')
+    expect(queryOf(lastGetUrl())).not.toHaveProperty('offset')
+    await api.savedSearchItems(7)
+    expect(queryOf(lastGetUrl())).not.toHaveProperty('offset')
+  })
 })
 
 describe('a request that is not proxied is reported, not swallowed', () => {

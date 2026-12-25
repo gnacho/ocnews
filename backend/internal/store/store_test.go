@@ -186,25 +186,25 @@ func TestSearchItems(t *testing.T) {
 		{GUID: "c", GUIDHash: "hc", Title: "Tennis news", URL: "https://s.example/tennis", Body: "rafa nadal"},
 	})
 
-	res, err := st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true}, "bake", 10)
+	res, err := st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true, BatchSize: -1}, "bake")
 	if err != nil || len(res) != 1 || res[0].GUID != "a" {
 		t.Fatalf("buscar 'bake': %v %+v", err, res)
 	}
-	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true}, "performance", 10)
+	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true, BatchSize: -1}, "performance")
 	if len(res) != 1 || res[0].GUID != "b" {
 		t.Fatalf("buscar en body: %+v", res)
 	}
-	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true}, "tennis", 10)
+	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true, BatchSize: -1}, "tennis")
 	if len(res) != 1 || res[0].GUID != "c" {
 		t.Fatalf("buscar por URL: %+v", res)
 	}
 	// case-insensitive y múltiples
-	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true}, "RUST", 10)
+	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true, BatchSize: -1}, "RUST")
 	if len(res) != 1 {
 		t.Fatalf("case-insensitive: %+v", res)
 	}
 	// sin resultados
-	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true}, "zzz", 10)
+	res, _ = st.SearchItems(ItemFilter{UserID: uid, Type: 3, GetRead: true, BatchSize: -1}, "zzz")
 	if len(res) != 0 {
 		t.Fatalf("sin resultados esperado: %+v", res)
 	}
