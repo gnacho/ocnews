@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ItemApi, ItemCall } from './itemMutation'
 import {
   applyOptimistic,
+  itemCallFailure,
   performItemCall,
   readOnOpenPlan,
   starPlan,
@@ -191,5 +192,58 @@ describe('applyOptimistic', () => {
     expect(error).toBeUndefined()
     expect(item.starred).toBe(true)
     expect(api.calls).toEqual(['star(1)'])
+  })
+})
+
+describe('what the user is told when one of these fails', () => {
+  // The message used to be an argument, chosen by the caller before the toggle
+  // had decided which way it was going, so two of the five said the opposite of
+  // what had been attempted: unstarring said "Could not star article" and
+  // marking unread said "Could not mark as read" - with the article snapping
+  // back on screen to the state the banner was denying (#192).
+  const t = (text: string) => text
+
+  it('names the direction the toggle actually took', () => {
+    const starred = { starred: true }
+    expect(itemCallFailure(starPlan(starred).call, t)).toBe('Could not remove the star: ')
+    const unstarred = { starred: false }
+    expect(itemCallFailure(starPlan(unstarred).call, t)).toBe('Could not star article: ')
+
+    const read = { unread: false }
+    expect(itemCallFailure(unreadPlan(read).call, t)).toBe('Could not mark as unread: ')
+    const unread = { unread: true }
+    expect(itemCallFailure(unreadPlan(unread).call, t)).toBe('Could not mark as read: ')
+  })
+
+  it('gives every call its own message, so none of them can borrow another', () => {
+    const calls: ItemCall[] = ['star', 'unstar', 'markRead', 'markUnread', 'none']
+    const messages = calls.map((call) => itemCallFailure(call, t))
+    expect(new Set(messages).size).toBe(calls.length)
+    for (const message of messages) expect(message).toMatch(/: $/)
+  })
+
+  it('goes through the translator rather than returning English', () => {
+    // nav.ts and format.ts take the translator the same way; the strings have
+    // to reach the catalogue, which plurals.spec.ts now checks.
+    const seen: string[] = []
+    const spy = (text: string) => {
+      seen.push(text)
+      return 'TRADUCIDO'
+    }
+    expect(itemCallFailure('unstar', spy)).toBe('TRADUCIDO')
+    expect(seen).toEqual(['Could not remove the star: '])
+  })
+
+  it('answers for the call that does nothing instead of throwing', () => {
+    // Unreachable: performItemCall resolves without calling anything for
+    // 'none', so there is nothing that can fail. A sentence is a better
+    // non-event than an exception.
+    expect(itemCallFailure(readOnOpenPlan({ unread: false }).call, t)).toBe(
+      'Could not update article: '
+    )
+  })
+
+  it('refuses a call it has no message for', () => {
+    expect(() => itemCallFailure('publish' as ItemCall, t)).toThrow(/unknown item call/)
   })
 })

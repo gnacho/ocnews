@@ -250,6 +250,7 @@ import {
 } from '../lib/itemQuery'
 import {
   applyOptimistic,
+  itemCallFailure,
   performItemCall,
   readOnOpenPlan,
   starPlan,
@@ -768,15 +769,15 @@ async function openItem(item: Item) {
   // anterior en vuelo, y el botón contestaba 'busy' para siempre.
   fullLoading.value = false
   sharedUrl.value = ''
-  await mutateItem(item, readOnOpenPlan(item), $gettext('Could not mark as read: '))
+  await mutateItem(item, readOnOpenPlan(item))
 }
 
 async function toggleUnread(item: Item) {
-  await mutateItem(item, unreadPlan(item), $gettext('Could not mark as read: '))
+  await mutateItem(item, unreadPlan(item))
 }
 
 async function toggleStar(item: Item) {
-  await mutateItem(item, starPlan(item), $gettext('Could not star article: '))
+  await mutateItem(item, starPlan(item))
 }
 
 /**
@@ -787,11 +788,12 @@ async function toggleStar(item: Item) {
  */
 async function mutateItem(
   item: Item,
-  plan: OptimisticPlan<{ unread?: boolean; starred?: boolean }>,
-  message: string
+  plan: OptimisticPlan<{ unread?: boolean; starred?: boolean }>
 ) {
   const failed = await applyOptimistic(item, plan, (call) => performItemCall(api, call, item.id))
-  if (failed) notice.value = failure(message + apiErrorDetail(failed))
+  // El mensaje sale de la llamada, no de quien la pide: pasarlo como argumento
+  // hacía que desdestacar dijera "no se pudo destacar" (#192).
+  if (failed) notice.value = failure(itemCallFailure(plan.call, $gettext) + apiErrorDetail(failed))
   // Abrir un artículo ya leído no cambia ningún contador.
   else if (plan.call !== 'none') refreshCounts()
 }

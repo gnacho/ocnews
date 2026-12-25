@@ -118,3 +118,61 @@ describe('the plural calls in the code', () => {
     }
   })
 })
+
+// Lo mismo para las cadenas SIN plural, que no tenian nada que las comprobara:
+// vue3-gettext devuelve el msgid cuando no encuentra la entrada, asi que una
+// cadena que falte en el catalogo espanol se ve en INGLES, en silencio, con la
+// app diciendo que esta traducida. Habia una asi ('Feed', el aria-label del
+// selector de reglas), y nada impedia la siguiente.
+//
+// `en` no entra: sus entradas son el propio msgid - 121 de 125 son identicas -
+// asi que lo unico que necesita de verdad son los arrays de plural de arriba.
+
+/**
+ * Las cadenas con literal que el codigo traduce.
+ *
+ * Dos formas, porque hay dos: `$gettext('...')` en la vista y los componentes, y
+ * `t('...')` en los modulos de `lib/`, que reciben el traductor como argumento
+ * para no depender de Vue (`nav.ts`, `format.ts`, `itemMutation.ts`).
+ */
+function declaredStrings(): Array<{ text: string; where: string }> {
+  const patterns = [
+    /\$gettext\(\s*'((?:[^'\\]|\\.)*)'/g,
+    /(?<![\w$.])t\(\s*'((?:[^'\\]|\\.)*)'/g
+  ]
+  const found: Array<{ text: string; where: string }> = []
+  for (const file of sourceFiles('src')) {
+    const text = readFileSync(file, 'utf8')
+    for (const pattern of patterns) {
+      for (const match of text.matchAll(pattern)) found.push({ text: match[1], where: file })
+    }
+  }
+  return found
+}
+
+const singulars = declaredStrings()
+
+describe('the singular strings in the code', () => {
+  it('finds them, so an empty sweep cannot pass by accident', () => {
+    expect(singulars.length).toBeGreaterThanOrEqual(200)
+    expect(singulars.map((s) => s.text)).toContain('All articles')
+    // The lib modules take the translator as an argument, so their calls look
+    // different and were invisible to any sweep looking only for $gettext.
+    expect(singulars.map((s) => s.text)).toContain('Could not mark as unread: ')
+  })
+
+  it('has every one of them in the Spanish catalogue', () => {
+    const missing = singulars
+      .filter(({ text }) => table.es[text] === undefined)
+      .map(({ text, where }) => `${text} (${where})`)
+    expect(missing).toEqual([])
+  })
+
+  it('translates them to something, not to an empty string', () => {
+    for (const { text, where } of singulars) {
+      const entry = table.es[text]
+      if (Array.isArray(entry)) continue // plurals have their own tests above
+      expect(String(entry).trim(), `${text} (${where})`).not.toBe('')
+    }
+  })
+})
