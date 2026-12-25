@@ -19,10 +19,26 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          # La minor con parche (1.26.x) en vez del go.mod exacto (1.26.0):
-          # con el parche fijo, govulncheck marca los CVE del stdlib que Go ya
-          # corrigió en 1.26.9-1.26.11. check-latest refresca el manifiesto de
-          # versiones para no quedarse en un parche anterior.
+          # La minor con parche (1.26.x), ni go.mod ni 'stable'. Las tres
+          # opciones se han probado y las otras dos fallan (#206):
+          #   go-version-file  instala el parche exacto de go.mod (1.26.0) y
+          #                    govulncheck marca CVE del stdlib que Go ya
+          #                    corrigio en parches posteriores. El job
+          #                    `security` bloquea con govulncheck.
+          #   stable           da la ultima minor publicada, y golangci-lint
+          #                    viene precompilado contra la ANTERIOR:
+          #                    "panic: file requires newer Go version go1.27
+          #                     (application built with go1.26)".
+          # check-latest refresca el manifiesto para no quedarse en un parche
+          # anterior dentro de la minor.
+          #
+          # Cuando una dependencia suba la directiva `go` de go.mod a 1.27,
+          # ESTO SE PONE ROJO con "go.mod requires go >= 1.27.0 (running
+          # go 1.26.x; GOTOOLCHAIN=local)" - setup-go v7 pone GOTOOLCHAIN=local.
+          # No es un fallo que arreglar subiendo esta linea sin mas: hay que
+          # subir la minor AQUI y comprobar que golangci-lint ya publica un
+          # binario compilado con 1.27. El rojo es la senal correcta de que
+          # todavia no se puede adoptar.
           go-version: '1.26.x'
           check-latest: true
           cache: true
@@ -42,10 +58,26 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          # La minor con parche (1.26.x) en vez del go.mod exacto (1.26.0):
-          # con el parche fijo, govulncheck marca los CVE del stdlib que Go ya
-          # corrigió en 1.26.9-1.26.11. check-latest refresca el manifiesto de
-          # versiones para no quedarse en un parche anterior.
+          # La minor con parche (1.26.x), ni go.mod ni 'stable'. Las tres
+          # opciones se han probado y las otras dos fallan (#206):
+          #   go-version-file  instala el parche exacto de go.mod (1.26.0) y
+          #                    govulncheck marca CVE del stdlib que Go ya
+          #                    corrigio en parches posteriores. El job
+          #                    `security` bloquea con govulncheck.
+          #   stable           da la ultima minor publicada, y golangci-lint
+          #                    viene precompilado contra la ANTERIOR:
+          #                    "panic: file requires newer Go version go1.27
+          #                     (application built with go1.26)".
+          # check-latest refresca el manifiesto para no quedarse en un parche
+          # anterior dentro de la minor.
+          #
+          # Cuando una dependencia suba la directiva `go` de go.mod a 1.27,
+          # ESTO SE PONE ROJO con "go.mod requires go >= 1.27.0 (running
+          # go 1.26.x; GOTOOLCHAIN=local)" - setup-go v7 pone GOTOOLCHAIN=local.
+          # No es un fallo que arreglar subiendo esta linea sin mas: hay que
+          # subir la minor AQUI y comprobar que golangci-lint ya publica un
+          # binario compilado con 1.27. El rojo es la senal correcta de que
+          # todavia no se puede adoptar.
           go-version: '1.26.x'
           check-latest: true
           cache: true
@@ -68,10 +100,26 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          # La minor con parche (1.26.x) en vez del go.mod exacto (1.26.0):
-          # con el parche fijo, govulncheck marca los CVE del stdlib que Go ya
-          # corrigió en 1.26.9-1.26.11. check-latest refresca el manifiesto de
-          # versiones para no quedarse en un parche anterior.
+          # La minor con parche (1.26.x), ni go.mod ni 'stable'. Las tres
+          # opciones se han probado y las otras dos fallan (#206):
+          #   go-version-file  instala el parche exacto de go.mod (1.26.0) y
+          #                    govulncheck marca CVE del stdlib que Go ya
+          #                    corrigio en parches posteriores. El job
+          #                    `security` bloquea con govulncheck.
+          #   stable           da la ultima minor publicada, y golangci-lint
+          #                    viene precompilado contra la ANTERIOR:
+          #                    "panic: file requires newer Go version go1.27
+          #                     (application built with go1.26)".
+          # check-latest refresca el manifiesto para no quedarse en un parche
+          # anterior dentro de la minor.
+          #
+          # Cuando una dependencia suba la directiva `go` de go.mod a 1.27,
+          # ESTO SE PONE ROJO con "go.mod requires go >= 1.27.0 (running
+          # go 1.26.x; GOTOOLCHAIN=local)" - setup-go v7 pone GOTOOLCHAIN=local.
+          # No es un fallo que arreglar subiendo esta linea sin mas: hay que
+          # subir la minor AQUI y comprobar que golangci-lint ya publica un
+          # binario compilado con 1.27. El rojo es la senal correcta de que
+          # todavia no se puede adoptar.
           go-version: '1.26.x'
           check-latest: true
           cache: true
