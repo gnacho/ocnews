@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EXPORT_FILENAME,
   exportPlan,
-  importMessage,
+  importNotice,
   importOutcome,
   type ImportTranslators
 } from './opml'
@@ -43,26 +43,26 @@ describe('importOutcome', () => {
   })
 })
 
-describe('importMessage', () => {
+describe('importNotice', () => {
   it('says how many, in the singular when it is one', () => {
-    expect(importMessage(importOutcome({ imported: 1, skipped: 0 }), tr)).toBe('Imported 1 feed')
-    expect(importMessage(importOutcome({ imported: 9, skipped: 0 }), tr)).toBe('Imported 9 feeds')
+    expect(importNotice(importOutcome({ imported: 1, skipped: 0 }), tr).text).toBe('Imported 1 feed')
+    expect(importNotice(importOutcome({ imported: 9, skipped: 0 }), tr).text).toBe('Imported 9 feeds')
   })
 
   it('mentions the ones already subscribed only when there are any', () => {
-    expect(importMessage(importOutcome({ imported: 9, skipped: 2 }), tr)).toBe(
+    expect(importNotice(importOutcome({ imported: 9, skipped: 2 }), tr).text).toBe(
       'Imported 9 feeds, 2 were already subscribed'
     )
-    expect(importMessage(importOutcome({ imported: 9, skipped: 1 }), tr)).toBe(
+    expect(importNotice(importOutcome({ imported: 9, skipped: 1 }), tr).text).toBe(
       'Imported 9 feeds, 1 was already subscribed'
     )
   })
 
   it('says plainly that nothing changed', () => {
-    expect(importMessage(importOutcome({ imported: 0, skipped: 5 }), tr)).toBe(
+    expect(importNotice(importOutcome({ imported: 0, skipped: 5 }), tr).text).toBe(
       'Nothing new: you were already subscribed to every feed in the file'
     )
-    expect(importMessage(importOutcome({ imported: 0, skipped: 0 }), tr)).toBe(
+    expect(importNotice(importOutcome({ imported: 0, skipped: 0 }), tr).text).toBe(
       'Nothing was imported'
     )
   })
@@ -73,7 +73,7 @@ describe('importMessage', () => {
     // translation, not by an if.
     for (const imported of [0, 1, 2, 11]) {
       for (const skipped of [0, 1, 7]) {
-        const message = importMessage(importOutcome({ imported, skipped }), tr)
+        const message = importNotice(importOutcome({ imported, skipped }), tr).text
         expect(message, `${imported}/${skipped}`).not.toContain('%d')
       }
     }
@@ -88,7 +88,7 @@ describe('importMessage', () => {
         return plural
       }
     }
-    importMessage(importOutcome({ imported: 1, skipped: 1 }), spy)
+    importNotice(importOutcome({ imported: 1, skipped: 1 }), spy)
     expect(asked).toEqual([
       ['Imported %d feed', 'Imported %d feeds', 1],
       ['%d was already subscribed', '%d were already subscribed', 1]
@@ -132,5 +132,30 @@ describe('exportPlan', () => {
     // An account with nothing subscribed still exports a valid document, and
     // that is a legitimate backup.
     expect(exportPlan(opml).kind).toBe('download')
+  })
+})
+
+describe('the tone of an import', () => {
+  it('calls importing feeds a success', () => {
+    expect(importNotice(importOutcome({ imported: 40, skipped: 0 }), tr).tone).toBe('success')
+    expect(importNotice(importOutcome({ imported: 38, skipped: 2 }), tr).tone).toBe('success')
+  })
+
+  it('calls importing nothing a warning, not a success', () => {
+    // "Nothing new" is not something to celebrate, and it is not a failure
+    // either: the request went through and changed nothing (#174).
+    expect(importNotice(importOutcome({ imported: 0, skipped: 5 }), tr).tone).toBe('warning')
+    expect(importNotice(importOutcome({ imported: 0, skipped: 0 }), tr).tone).toBe('warning')
+  })
+
+  it('never calls an import an error, because the import itself worked', () => {
+    // A failed request is reported by the caller; by the time this runs the
+    // subscriptions already exist (#153).
+    const tones = [
+      importNotice(importOutcome({ imported: 40, skipped: 0 }), tr).tone,
+      importNotice(importOutcome({ imported: 0, skipped: 5 }), tr).tone,
+      importNotice(importOutcome({ imported: 0, skipped: 0 }), tr).tone
+    ]
+    expect(tones).not.toContain('error')
   })
 })

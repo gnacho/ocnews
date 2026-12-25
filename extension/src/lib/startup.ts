@@ -1,3 +1,6 @@
+import type { Notice } from './notice'
+import { failure, warning } from './notice'
+
 // El arranque carga tres cosas - ajustes, barra lateral y lista - y antes
 // informaba del fallo de la segunda ANTES de pedir la tercera, que empieza
 // vaciando el banner. El mensaje no llegaba tarde: no llegaba nunca, porque
@@ -30,7 +33,7 @@ export interface StartupText {
 }
 
 /**
- * Un solo mensaje para un arranque incompleto, vacío si no hay nada que decir.
+ * Un solo mensaje para un arranque incompleto, `null` si no hay nada que decir.
  *
  * El de la barra lateral manda cuando fallan los dos: una barra lateral vacía
  * es indistinguible de una cuenta recién creada, mientras que unos ajustes sin
@@ -40,11 +43,13 @@ export interface StartupText {
  * La lista no entra aquí: `loadItems` informa de lo suyo por su cuenta, y es lo
  * último que corre, así que su mensaje ya no pisa a nadie.
  */
-export function startupMessage(
+export function startupNotice(
   steps: { settings: StepResult; sidebar: StepResult },
   text: StartupText
-): string {
-  if (steps.sidebar.kind === 'failed') return text.sidebar(steps.sidebar.error)
-  if (steps.settings.kind === 'failed') return text.settings(steps.settings.error)
-  return ''
+): Notice | null {
+  // Los tonos no son el mismo: sin feeds no hay app, mientras que unos ajustes
+  // sin cargar dejan una pantalla usable con el aspecto equivocado (#174).
+  if (steps.sidebar.kind === 'failed') return failure(text.sidebar(steps.sidebar.error))
+  if (steps.settings.kind === 'failed') return warning(text.settings(steps.settings.error))
+  return null
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { applyChange, changeMessage } from './mutation'
+import { applyChange, changeNotice } from './mutation'
 
 const detail = (e: unknown) => (e as Error).message
 
@@ -89,26 +89,47 @@ describe('applyChange', () => {
   })
 })
 
-describe('changeMessage', () => {
+describe('changeNotice', () => {
   const text = {
     failed: (e: unknown) => 'Delete failed: ' + detail(e),
     stale: (e: unknown) => 'Deleted, but the list is stale: ' + detail(e)
   }
 
   it('says nothing when there is nothing to say', () => {
-    expect(changeMessage({ kind: 'done', value: 1 }, text)).toBe('')
+    expect(changeNotice({ kind: 'done', value: 1 }, text)).toBeNull()
   })
 
   it('reports a change that did not happen with the server detail', () => {
-    expect(changeMessage({ kind: 'failed', error: new Error('404') }, text)).toBe(
-      'Delete failed: 404'
-    )
+    expect(changeNotice({ kind: 'failed', error: new Error('404') }, text)).toEqual({
+      text: 'Delete failed: 404',
+      tone: 'error'
+    })
   })
 
   it('reports a stale screen without claiming the change failed', () => {
-    expect(changeMessage({ kind: 'stale', value: 1, error: new Error('feeds: 503') }, text)).toBe(
-      'Deleted, but the list is stale: feeds: 503'
-    )
+    expect(changeNotice({ kind: 'stale', value: 1, error: new Error('feeds: 503') }, text)).toEqual({
+      text: 'Deleted, but the list is stale: feeds: 503',
+      tone: 'warning'
+    })
+  })
+
+  it('does not paint a stale screen the same as a failure', () => {
+    // Separating the two was the whole point of #166, and then both came out
+    // in the same red, which is what made users repeat the action (#174).
+    const failed = changeNotice({ kind: 'failed', error: new Error('404') }, text)
+    const stale = changeNotice({ kind: 'stale', value: 1, error: new Error('503') }, text)
+    expect(failed?.tone).not.toBe(stale?.tone)
+    expect(failed?.tone).toBe('error')
+    expect(stale?.tone).toBe('warning')
+  })
+
+  it('never calls a change a success', () => {
+    // Nothing here went entirely well: 'done' has nothing to say at all.
+    const tones = [
+      changeNotice({ kind: 'failed', error: new Error('x') }, text)?.tone,
+      changeNotice({ kind: 'stale', value: 1, error: new Error('x') }, text)?.tone
+    ]
+    expect(tones).not.toContain('success')
   })
 
   it('gives each wording its own error', () => {
@@ -119,8 +140,8 @@ describe('changeMessage', () => {
       failed: (e: unknown) => { seen.push('failed:' + detail(e)); return 'f' },
       stale: (e: unknown) => { seen.push('stale:' + detail(e)); return 's' }
     }
-    changeMessage({ kind: 'failed', error: new Error('403') }, spy)
-    changeMessage({ kind: 'stale', value: 1, error: new Error('503') }, spy)
+    changeNotice({ kind: 'failed', error: new Error('403') }, spy)
+    changeNotice({ kind: 'stale', value: 1, error: new Error('503') }, spy)
     expect(seen).toEqual(['failed:403', 'stale:503'])
   })
 
@@ -129,7 +150,7 @@ describe('changeMessage', () => {
       failed: vi.fn(() => 'f'),
       stale: vi.fn(() => 's')
     }
-    changeMessage({ kind: 'done', value: 1 }, spy)
+    changeNotice({ kind: 'done', value: 1 }, spy)
     expect(spy.failed).not.toHaveBeenCalled()
     expect(spy.stale).not.toHaveBeenCalled()
   })
