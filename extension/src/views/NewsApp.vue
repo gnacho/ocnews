@@ -265,6 +265,7 @@ import {
   isCurrentRequest
 } from '../lib/fullBody'
 import { exportPlan, importMessage, importOutcome } from '../lib/opml'
+import { autoReadWithRule, settingsForm as settingsForm_, settingsRequest } from '../lib/settings'
 import { selectRequest } from '../lib/navigate'
 import { shareAction, shareNotice, shareUrl } from '../lib/share'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
@@ -1193,14 +1194,16 @@ const autoReadFeedSel = ref(0)
 const autoReadSaving = ref(false)
 
 async function openAutoRead() {
+  // Una lista vacía no es "la carga falló", es "no tienes reglas", y nada las
+  // distinguía en pantalla (#159).
+  const loaded = await loadDialog(() => api.autoRead(), (res) => res.rules)
+  if (loaded.kind === 'failed') {
+    error.value = $gettext('Could not load auto-read rules: ') + apiErrorDetail(loaded.error)
+    return
+  }
   autoReadPattern.value = ''
   autoReadFeedSel.value = 0
-  try {
-    const res = await api.autoRead()
-    autoReadRules.value = res.rules
-  } catch {
-    autoReadRules.value = []
-  }
+  autoReadRules.value = loaded.form
   autoReadOpen.value = true
 }
 
@@ -1209,10 +1212,12 @@ async function addAutoReadRule() {
   if (!pat) return
   autoReadSaving.value = true
   try {
-    await api.addAutoRead(autoReadFeedSel.value, pat)
+    // Con la regla que devuelve el alta, en vez de recargar la lista: esa
+    // segunda llamada hacía que un alta correcta se reportase como fallida,
+    // con la regla ya creada, y reintentarla dejaba duplicados (#159).
+    const { rule } = await api.addAutoRead(autoReadFeedSel.value, pat)
     autoReadPattern.value = ''
-    const res = await api.autoRead()
-    autoReadRules.value = res.rules
+    autoReadRules.value = autoReadWithRule(autoReadRules.value, rule)
   } catch (e) {
     error.value = $gettext('Could not add auto-read rule: ') + apiErrorDetail(e)
   } finally {
@@ -1292,35 +1297,24 @@ async function saveRetention() {
 }
 
 async function openSettings() {
-  settingsOpen.value = true
-  try {
-    const s = await api.mySettings()
-    settingsForm.value = {
-      theme: s.theme || 'system',
-      readerMaxWidth: s.readerMaxWidth || 'wide',
-      feedIntervalMin: s.feedIntervalMin ?? '',
-      readerFont: s.readerFont || 'default',
-      readerFontSize: s.readerFontSize || '15',
-      ntfyTopic: s.ntfyTopic ?? '',
-      linkHygiene: s.linkHygiene || 'clean'
-    }
-  } catch {
-    /* usar defaults */
+  // Igual que los cinco diálogos de feed (#145): si la carga falla no se abre.
+  // Enseñar los defaults como si fueran la configuración actual hacía que
+  // Guardar borrase los siete ajustes, el topic de ntfy incluido (#159). Abrir
+  // solo con los valores dentro quita además la carrera: antes el diálogo se
+  // podía tocar antes de estar relleno y la respuesta pisaba lo elegido.
+  const loaded = await loadDialog(() => api.mySettings(), settingsForm_)
+  if (loaded.kind === 'failed') {
+    error.value = $gettext('Could not load settings: ') + apiErrorDetail(loaded.error)
+    return
   }
+  settingsForm.value = loaded.form
+  settingsOpen.value = true
 }
 
 async function saveSettings() {
   settingsSaving.value = true
   try {
-    const updated = await api.updateSettings({
-      theme: settingsForm.value.theme,
-      readerMaxWidth: settingsForm.value.readerMaxWidth,
-      feedIntervalMin: settingsForm.value.feedIntervalMin.trim(),
-      readerFont: settingsForm.value.readerFont,
-      readerFontSize: settingsForm.value.readerFontSize,
-      ntfyTopic: settingsForm.value.ntfyTopic?.trim() ?? '',
-      linkHygiene: settingsForm.value.linkHygiene || 'clean'
-    })
+    const updated = await api.updateSettings(settingsRequest(settingsForm.value))
     applyThemeSettings(updated)
     settingsOpen.value = false
   } catch (e) {
