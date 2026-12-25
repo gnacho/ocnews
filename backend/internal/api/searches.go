@@ -81,10 +81,8 @@ func (s *Server) searchSavedItems(w http.ResponseWriter, r *http.Request) {
 		errorStatus(w, r, http.StatusUnprocessableEntity, "invalid_type")
 		return
 	}
-	if f.BatchSize < 0 || f.BatchSize > 200 {
-		f.BatchSize = 100
-	}
-	items, err := s.store.SearchItems(f, ss.Query, int(f.BatchSize))
+	f.BatchSize = searchBatchSize(f.BatchSize)
+	items, err := s.store.SearchItems(f, ss.Query)
 	if err != nil {
 		s.logError(w, r, "buscar items de búsqueda guardada", err)
 		return

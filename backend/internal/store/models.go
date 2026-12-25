@@ -125,7 +125,7 @@ type ItemFilter struct {
 	Type        int
 	ID          int64
 	GetRead     bool
-	BatchSize   int64 // -1 = sin límite
+	BatchSize   int64 // -1 = sin límite; 0 = ningún item, no el valor por defecto
 	OffsetID    int64 // cursor por id de item; 0 = sin cursor
 	OldestFirst bool
 	// IncludeFiltered: si true, devuelve también los items descartados por

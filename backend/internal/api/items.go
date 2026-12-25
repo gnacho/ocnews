@@ -151,6 +151,30 @@ func (s *Server) updatedItems(w http.ResponseWriter, r *http.Request) {
 
 // searchItems: búsqueda de artículos por query en título/cuerpo/URL.
 // Ruta propia de la app bajo la base v1-3 (la spec v1.3 no define search).
+const (
+	// Tamaño de página de una búsqueda cuando el cliente no pide uno, y el tope
+	// que se le acepta. La búsqueda recorre título, cuerpo y URL de todo el
+	// archivo, así que la respuesta se acota siempre.
+	searchBatchDefault = 100
+	searchBatchMax     = 200
+)
+
+// searchBatchSize acota el tamaño de página pedido para una búsqueda.
+//
+// Está aquí una sola vez porque los dos endpoints de búsqueda - la de la barra
+// y la guardada - llevaban cada uno su copia del recorte, y las dos con el
+// mismo agujero. Por encima del tope se devuelve el TOPE y no el valor por
+// defecto: pedir 500 daba 100, menos que pedir 200 (#176).
+func searchBatchSize(v int64) int64 {
+	if v < 0 {
+		return searchBatchDefault
+	}
+	if v > searchBatchMax {
+		return searchBatchMax
+	}
+	return v
+}
+
 func (s *Server) searchItems(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	query := strings.TrimSpace(q.Get("query"))
@@ -164,11 +188,8 @@ func (s *Server) searchItems(w http.ResponseWriter, r *http.Request) {
 		errorStatus(w, r, http.StatusUnprocessableEntity, "invalid_type")
 		return
 	}
-	// búsqueda: un límite razonable (los clientes paginan a partir de ahí)
-	if f.BatchSize < 0 || f.BatchSize > 200 {
-		f.BatchSize = 100
-	}
-	items, err := s.store.SearchItems(f, query, int(f.BatchSize))
+	f.BatchSize = searchBatchSize(f.BatchSize)
+	items, err := s.store.SearchItems(f, query)
 	if err != nil {
 		s.logError(w, r, "buscar items", err)
 		return

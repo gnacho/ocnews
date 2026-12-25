@@ -134,8 +134,8 @@ func (s *Store) CountItems(f ItemFilter) (int64, error) {
 
 // SearchItems busca artículos del usuario cuyo título, cuerpo o URL contenga
 // la query (case-insensitive). Reutiliza el mismo scoping de ItemFilter
-// (type/id) y excluye los filtered por defecto.
-func (s *Store) SearchItems(f ItemFilter, query string, limit int) ([]Item, error) {
+// (type/id y OffsetID para paginar) y excluye los filtered por defecto.
+func (s *Store) SearchItems(f ItemFilter, query string) ([]Item, error) {
 	like := "%" + strings.ToLower(query) + "%"
 	var where []string
 	var args []any
@@ -164,6 +164,19 @@ func (s *Store) SearchItems(f ItemFilter, query string, limit int) ([]Item, erro
 	where = append(where,
 		"(LOWER(i.title) LIKE ? OR LOWER(i.body) LIKE ? OR LOWER(i.url) LIKE ?)")
 	args = append(args, like, like, like)
+	if f.OffsetID > 0 {
+		// Mismo cursor que la lista normal: el id del último que ya tiene el
+		// cliente, excluido, y la dirección sigue al orden. Faltaba aquí, así
+		// que la segunda página de una búsqueda era la primera otra vez y
+		// pasar de 100 resultados era imposible (#176); es el mismo defecto
+		// que #130 arregló en /items.
+		if f.OldestFirst {
+			where = append(where, "i.id > ?")
+		} else {
+			where = append(where, "i.id < ?")
+		}
+		args = append(args, f.OffsetID)
+	}
 
 	q := "SELECT " + itemsCols + " FROM items i LEFT JOIN feeds x ON x.id = i.feed_id WHERE " + // #nosec G202 -- fragmentos constantes, los valores van como placeholders
 		strings.Join(where, " AND ")
@@ -172,8 +185,13 @@ func (s *Store) SearchItems(f ItemFilter, query string, limit int) ([]Item, erro
 	} else {
 		q += " ORDER BY i.id DESC"
 	}
-	if limit > 0 {
-		q += fmt.Sprintf(" LIMIT %d", limit)
+	// Misma regla que la lista normal: negativo = sin límite, y el 0 es un
+	// límite de 0. El tamaño venía además como parámetro aparte del filtro, así
+	// que se decidía en el handler y se aplicaba aquí con otra comprobación
+	// (`> 0`): entre las dos se colaba el 0, que quitaba el límite entero en
+	// vez de aplicarlo (#176).
+	if f.BatchSize >= 0 {
+		q += fmt.Sprintf(" LIMIT %d", f.BatchSize)
 	}
 	rows, err := s.db.Query(q, args...)
 	if err != nil {

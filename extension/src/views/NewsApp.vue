@@ -241,7 +241,14 @@ import NoteList from '../components/NoteList.vue'
 import { apiErrorDetail, apiErrorMessage } from '../lib/apiError'
 import { buildNavEntries, headerUnread, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
-import { BATCH, effectiveReadState, fetchSelection, itemLoadAction, mergePage } from '../lib/itemQuery'
+import {
+  BATCH,
+  effectiveReadState,
+  fetchSelection,
+  itemLoadAction,
+  mergePage,
+  mergeSearchPage
+} from '../lib/itemQuery'
 import {
   applyOptimistic,
   performItemCall,
@@ -579,10 +586,26 @@ async function loadItems(append = false) {
   try {
     const readStateForFetch = effectiveReadState(selection.value, readState.value)
     if (searchActive.value) {
-      const res = await api.search(searchQuery.value.trim(), { readState: readStateForFetch, batchSize: 100, oldestFirst: oldestFirst.value })
+      const res = await api.search(searchQuery.value.trim(), {
+        readState: readStateForFetch,
+        batchSize: BATCH,
+        oldestFirst: oldestFirst.value,
+        offset: append ? cursor.value : undefined
+      })
       if (!isCurrentRequest(token, itemsRequest)) return
-      items.value = res.items
-      moreAvailable.value = false
+      // La búsqueda pedía 100 a pelo y fijaba `moreAvailable` a false, así que
+      // la lista afirmaba que no había más cuando podía haber miles: con un
+      // archivo de meses, buscar es justo lo que no llegaba al final (#176).
+      // No pasa por `visibleItems` porque la búsqueda no está acotada a la
+      // selección en el servidor, y filtrarla aquí cambiaría lo que devuelve.
+      const merged = mergeSearchPage({
+        previous: append ? items.value : [],
+        page: res.items,
+        oldestFirst: oldestFirst.value
+      })
+      items.value = merged.items
+      cursor.value = merged.cursor
+      moreAvailable.value = merged.more
       if (!append) listIndex.value = -1
       return
     }

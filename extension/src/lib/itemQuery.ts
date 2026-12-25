@@ -99,6 +99,30 @@ export function mergePage(input: {
   }
 }
 
+/**
+ * Lo mismo para una página de BÚSQUEDA.
+ *
+ * Es una función aparte y no una bandera de `mergePage` porque la diferencia es
+ * estructural: la búsqueda no va acotada a la selección en el servidor, así que
+ * pasarla por `visibleItems` cambiaría lo que el usuario ve respecto a lo que
+ * pidió. Lo que sí comparte es el cursor y el "queda más", que es justo lo que
+ * la vista no tenía: fijaba `moreAvailable` a false y la lista afirmaba que no
+ * había nada más pasando de los primeros resultados (#176).
+ */
+export function mergeSearchPage(input: {
+  /** Lo que ya había en pantalla; vacío al buscar de cero. */
+  previous: Item[]
+  /** La página tal cual la devolvió el servidor. */
+  page: Item[]
+  oldestFirst: boolean
+}): PageMerge {
+  return {
+    items: [...input.previous, ...input.page],
+    cursor: pageCursor(input.page, input.oldestFirst),
+    more: hasMore(input.page)
+  }
+}
+
 export interface ItemLoadState {
   /** Si se está pidiendo la página siguiente en vez de la lista de cero. */
   append: boolean
