@@ -254,6 +254,7 @@ import TextPromptDialog from '../components/TextPromptDialog.vue'
 import MoveFeedDialog from '../components/MoveFeedDialog.vue'
 import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
 import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState } from '../api'
+import { useListWidth } from '../composables/useListWidth'
 
 const { $gettext } = useGettext()
 const router = useRouter()
@@ -305,69 +306,17 @@ const noteListRef = ref<InstanceType<typeof NoteList> | null>(null)
 const listIndex = ref(-1)
 const showShortcuts = ref(false)
 
-// resize de la columna de titulares arrastrando el divisor derecho. El ancho
-// seleccionado persiste en localStorage.
-const listWidthKey = 'ocnews:listWidth'
+// resize de la columna de titulares arrastrando el divisor derecho. Los
+// límites, la persistencia local y la remota viven en el composable, que tiene
+// sus propios tests (#82); aquí solo se le pasa cómo persistir.
 const resizerEl = ref<HTMLElement | null>(null)
-const listWidth = ref<number>(loadListWidth())
-const resizing = ref(false)
-const resizeStartX = ref(0)
-const resizeStartW = ref(380)
-
-function loadListWidth(): number {
-  try {
-    const v = parseInt(localStorage.getItem(listWidthKey) ?? '', 10)
-    if (Number.isFinite(v) && v >= 240 && v <= 700) return v
-  } catch {
-    /* sin storage: usar default */
-  }
-  return 380
-}
-
-function saveListWidthLocal() {
-  try {
-    localStorage.setItem(listWidthKey, String(listWidth.value))
-  } catch {
-    /* sin storage */
-  }
-}
-
-// persiste el ancho en el backend (user_settings) para que sobreviva a
-// cualquier refresco, incluso si localStorage no está disponible en el iframe.
-async function persistListWidth() {
-  try {
-    await api.updateSettings({ readerListWidth: String(listWidth.value) })
-  } catch {
-    /* best-effort: el local ya quedó guardado */
-  }
-}
-
-function resizeStart(e: MouseEvent) {
-  if (e.button !== 0) return
-  resizing.value = true
-  resizeStartX.value = e.clientX
-  resizeStartW.value = listWidth.value
-  document.body.style.cursor = 'col-resize'
-  document.body.style.userSelect = 'none'
-  window.addEventListener('mousemove', resizeMove)
-  window.addEventListener('mouseup', resizeEnd)
-}
-
-function resizeMove(e: MouseEvent) {
-  if (!resizing.value) return
-  const dx = e.clientX - resizeStartX.value
-  listWidth.value = Math.max(240, Math.min(700, resizeStartW.value + dx))
-}
-
-function resizeEnd() {
-  resizing.value = false
-  document.body.style.cursor = ''
-  document.body.style.userSelect = ''
-  window.removeEventListener('mousemove', resizeMove)
-  window.removeEventListener('mouseup', resizeEnd)
-  saveListWidthLocal()
-  persistListWidth()
-}
+const {
+  width: listWidth,
+  resizing,
+  start: resizeStart,
+  stop: resizeEnd,
+  applyRemote: applyRemoteListWidth
+} = useListWidth((width) => api.updateSettings({ readerListWidth: String(width) }))
 
 const searchActive = computed(() => searchQuery.value.trim() !== '')
 
@@ -425,11 +374,7 @@ async function loadSettings() {
     userFont.value = s.readerFont || 'default'
     userFontSize.value = s.readerFontSize || '15'
     // ancho de lista persistido en el backend (tras cualquier refresco)
-    const w = parseInt(s.readerListWidth ?? '', 10)
-    if (Number.isFinite(w) && w >= 240 && w <= 700) {
-      listWidth.value = w
-      saveListWidthLocal()
-    }
+    applyRemoteListWidth(s.readerListWidth)
   } catch {
     /* defaults */
   }
