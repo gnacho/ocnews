@@ -67,7 +67,14 @@ export interface ShortcutContext {
   open: Record<Dialog, boolean>
   hasDetail: boolean
   itemCount: number
-  unreadCount: number
+  /**
+   * Si queda algo sin leer en lo que se está enseñando.
+   *
+   * Era `unreadCount: number` y la tecla preguntaba `> 0`. Una búsqueda no
+   * tiene cifra honesta desde que pagina (#188), así que lo que se pasa es la
+   * respuesta a la pregunta que esta tecla hace de verdad.
+   */
+  hasUnread: boolean
   /** Which `g` targets the sidebar actually offers right now. */
   goTargets: readonly GoTarget[]
   /** When `g` was last pressed, or 0. */
@@ -183,7 +190,7 @@ export function resolveShortcut(e: KeyPress, ctx: ShortcutContext): ShortcutResu
     case 'v':
       return ctx.hasDetail ? settle({ kind: 'openOriginal' }, true) : settle({ kind: 'none' })
     case 'a':
-      return settle(ctx.unreadCount > 0 ? { kind: 'markAllRead' } : { kind: 'none' })
+      return settle(ctx.hasUnread ? { kind: 'markAllRead' } : { kind: 'none' })
     case 'r':
       return settle({ kind: 'refresh' })
     case '/':
