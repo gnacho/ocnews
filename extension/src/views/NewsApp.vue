@@ -258,6 +258,7 @@ import {
 } from '../lib/feedDialog'
 import { credentialsRequest } from '../lib/credentials'
 import { markReadRequest } from '../lib/markRead'
+import { exportPlan, importMessage, importOutcome } from '../lib/opml'
 import { selectRequest } from '../lib/navigate'
 import { shareAction, shareNotice, shareUrl } from '../lib/share'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
@@ -287,7 +288,7 @@ import {
 import { useReaderTheme } from '../composables/useReaderTheme'
 import { useAppFavicon } from '../composables/useAppFavicon'
 
-const { $gettext } = useGettext()
+const { $gettext, $ngettext } = useGettext()
 const router = useRouter()
 const route = computed(() => router.currentRoute.value)
 const api = useNewsApi()
@@ -1297,27 +1298,51 @@ async function saveSettings() {
 async function exportOpml() {
   try {
     const res = await api.exportOpml()
-    const blob = new Blob([res.data as string], { type: 'text/x-opml' })
-    const url = URL.createObjectURL(blob)
+    const plan = exportPlan(res.data)
+    if (plan.kind !== 'download') {
+      // Un cuerpo vacío se descargaba igual, y una página de sesión caducada
+      // devuelta con 200 se guardaba con extensión .opml: las dos se descubren
+      // meses después, al querer restaurar (#153).
+      error.value =
+        plan.kind === 'empty'
+          ? $gettext('Export failed: the server returned nothing')
+          : $gettext('Export failed: the server did not return an OPML file')
+      return
+    }
+    const url = URL.createObjectURL(new Blob([plan.text], { type: 'text/x-opml' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'subscriptions.opml'
+    a.download = plan.filename
     a.click()
     URL.revokeObjectURL(url)
+    error.value = ''
   } catch (e) {
     error.value = $gettext('Export failed: ') + apiErrorDetail(e)
   }
 }
 
 async function importOpml(file: File) {
+  let res: { data: { imported: number; skipped: number } }
   try {
-    const res: { data: { imported: number; skipped: number } } = await api.importOpml(file)
-    error.value = ''
-    await loadSidebar()
-    await refreshNow()
-    window.alert($gettext('Imported') + `: ${res.data.imported}, ` + $gettext('skipped') + `: ${res.data.skipped}`)
+    res = await api.importOpml(file)
   } catch (e) {
     error.value = $gettext('Import failed: ') + apiErrorDetail(e)
+    return
+  }
+
+  // A partir de aquí las suscripciones YA existen en el servidor. Lo que venga
+  // después puede fallar, pero no es un fallo de la importación: antes lo era
+  // porque loadSidebar iba dentro del mismo try y es el único sitio de la vista
+  // sin try propio, así que un 503 en /feeds decía "no se pudo importar" con los
+  // feeds ya creados y la barra lateral sin enseñarlos (#153).
+  const done = importMessage(importOutcome(res.data), { t: $gettext, n: $ngettext })
+
+  try {
+    await loadSidebar()
+    await loadItems()
+    error.value = done
+  } catch (e) {
+    error.value = done + '. ' + $gettext('Could not refresh the view: ') + apiErrorDetail(e)
   }
 }
 

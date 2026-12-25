@@ -64,6 +64,18 @@ var messages = map[string]map[Lang]string{
 		ES: "cuerpo de la petición no válido",
 		EN: "invalid request body",
 	},
+	"opml_too_large": {
+		ES: "el fichero OPML es demasiado grande (máximo 4 MB)",
+		EN: "the OPML file is too large (4 MB maximum)",
+	},
+	"opml_not_opml": {
+		ES: "el fichero no es un OPML válido",
+		EN: "the file is not a valid OPML document",
+	},
+	"opml_no_feeds": {
+		ES: "el OPML no contiene ninguna suscripción",
+		EN: "the OPML file contains no subscriptions",
+	},
 	"invalid_type": {
 		ES: "tipo no válido",
 		EN: "invalid type",
