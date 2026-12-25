@@ -150,7 +150,24 @@ function declaredStrings(): Array<{ text: string; where: string }> {
   return found
 }
 
-const singulars = declaredStrings()
+/**
+ * Las que NO se traducen donde se escriben.
+ *
+ * `ShortcutsDialog.vue` pinta `$gettext(shortcut.label)`, asi que los msgid de
+ * verdad viven en la tabla de `lib/shortcuts.ts` y ningun barrido de
+ * `$gettext('...')` los ve. #126 avisaba exactamente de esto: *"Do not trust a
+ * regex sweep of $gettext(...)"*.
+ */
+function tableStrings(): Array<{ text: string; where: string }> {
+  const file = 'src/lib/shortcuts.ts'
+  const text = readFileSync(file, 'utf8')
+  return [...text.matchAll(/label:\s*'((?:[^'\\]|\\.)*)'/g)].map((m) => ({
+    text: m[1],
+    where: file
+  }))
+}
+
+const singulars = [...declaredStrings(), ...tableStrings()]
 
 describe('the singular strings in the code', () => {
   it('finds them, so an empty sweep cannot pass by accident', () => {
@@ -166,6 +183,32 @@ describe('the singular strings in the code', () => {
       .filter(({ text }) => table.es[text] === undefined)
       .map(({ text, where }) => `${text} (${where})`)
     expect(missing).toEqual([])
+  })
+
+  it('includes the shortcut labels, which are translated through a variable', () => {
+    // 14 rows that a sweep of $gettext('...') cannot see at all.
+    const labels = tableStrings()
+    expect(labels.length).toBeGreaterThanOrEqual(14)
+    expect(labels.map((l) => l.text)).toContain('Next article')
+  })
+
+  it('has no other string translated through a variable', () => {
+    // This is the guard on the guard. The sweep above can only see literals, so
+    // the thing that would defeat it is a SECOND table translated at render
+    // time - which would pass every test here while showing English rows. The
+    // one that exists is $gettext(shortcut.label), whose msgids are swept from
+    // lib/shortcuts.ts above; a new one has to be dealt with, not discovered.
+    const indirect: string[] = []
+    for (const file of sourceFiles('src')) {
+      const text = readFileSync(file, 'utf8')
+      for (const match of text.matchAll(/\$gettext\(/g)) {
+        const rest = text.slice(match.index + match[0].length, match.index + match[0].length + 40)
+        if (!/^\s*'/.test(rest)) indirect.push(`${file}: $gettext(${rest.split('\n')[0].slice(0, 30)}`)
+      }
+    }
+    expect(indirect).toEqual([
+      'src/components/ShortcutsDialog.vue: $gettext(shortcut.label) }}</dd>'
+    ])
   })
 
   it('translates them to something, not to an empty string', () => {
