@@ -130,7 +130,7 @@ export function assertJson(path: string, data: unknown, headers: unknown): void 
   if (contentTypeOf(headers).includes('json')) return
   throw new Error(
     `${path} answered ${contentTypeOf(headers) || 'an untyped response'} instead of JSON: ` +
-      'the API route is not proxied to the service. The proxy block is missing (see deploy/README.md).'
+      'the API route is not proxied to the service. The proxy block is missing (see README.md).'
   )
 }
 
