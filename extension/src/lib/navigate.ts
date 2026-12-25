@@ -4,10 +4,24 @@ import type { NavEntry } from './nav'
 // y de ahí salió #143: una búsqueda guardada ponía la caja de búsqueda, y
 // cualquier otra entrada NO la quitaba, así que loadItems seguía sirviendo los
 // resultados de la búsqueda con la URL ya apuntando a otro sitio.
+//
+// Toda entrada va a una ruta, búsquedas guardadas incluidas. La excepción que
+// tenían - poner la caja y dejar la ruta donde estuviera - se volvió un defecto
+// en cuanto la búsqueda pasó a ir acotada a la selección (#186).
 
 export type SelectRequest =
-  /** Una búsqueda guardada: no toca la ruta, solo la caja de búsqueda. */
-  | { kind: 'search'; query: string }
+  /**
+   * Una búsqueda guardada: pone la caja de búsqueda Y se va a la ruta de su
+   * propia selección.
+   *
+   * Dejar la ruta quieta fue lo que hizo que, en cuanto la búsqueda empezó a
+   * viajar acotada a la selección (#179), una búsqueda guardada se ejecutara
+   * dentro del feed en el que estuvieras, con la cabecera diciendo el nombre de
+   * la búsqueda (#186). Las entradas de búsqueda guardada llevan
+   * `sel: { kind: 'all' }`, así que su ruta es la portada: el ámbito y el
+   * título salen del MISMO estado en vez de dos que se contradicen.
+   */
+  | { kind: 'search'; query: string; path: string }
   /**
    * Cualquier otra entrada: se va a su ruta.
    *
@@ -30,7 +44,7 @@ const FIXED_PATHS = {
  */
 export function selectRequest(entry: NavEntry, searchRunning: boolean): SelectRequest {
   if (entry.kind === 'search') {
-    return { kind: 'search', query: entry.searchQuery ?? '' }
+    return { kind: 'search', query: entry.searchQuery ?? '', path: entryPath(entry) }
   }
   return { kind: 'navigate', path: entryPath(entry), clearSearch: searchRunning }
 }

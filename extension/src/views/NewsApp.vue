@@ -544,8 +544,15 @@ async function select(entry: NavEntry) {
   detail.value = null
   const request = selectRequest(entry, searchActive.value)
   if (request.kind === 'search') {
+    // La caja se rellena ANTES de navegar para que la carga que dispara el
+    // watcher ya lleve la búsqueda; si no, cargaría la lista del feed y la
+    // búsqueda vendría detrás, con dos peticiones y la lista parpadeando.
     searchQuery.value = request.query
-    loadItems()
+    const from = selection.value
+    await router.push(request.path)
+    // Igual que abajo: si ya estabas ahí, la ruta no cambia y el watcher no
+    // dispara.
+    if (sameSelection(from, selection.value)) loadItems()
     return
   }
   // Pinchar un feed significa "enséñame esto": dejar la búsqueda puesta hacía

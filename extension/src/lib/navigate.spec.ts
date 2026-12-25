@@ -45,14 +45,17 @@ describe('where each entry goes', () => {
 })
 
 describe('a saved search', () => {
-  it('sets the query and leaves the route alone', () => {
-    // Deliberate since #127: a saved search reads across everything, so there
-    // is no route of its own to go to.
+  it('sets the query and goes to the route of its own selection', () => {
+    // A saved search reads across everything - the entry carries
+    // sel: { kind: 'all' } - and until #186 that meant "no route of its own",
+    // so the route stayed on whatever feed you were standing in. Once the
+    // search started travelling scoped to the selection (#179), that stale
+    // route became the scope.
     const request = selectRequest(
       entry({ kind: 'search', sel: { kind: 'all' }, searchQuery: 'rust release' }),
       false
     )
-    expect(request).toEqual({ kind: 'search', query: 'rust release' })
+    expect(request).toEqual({ kind: 'search', query: 'rust release', path: '/news/' })
   })
 
   it('replaces whatever was being searched before', () => {
@@ -60,12 +63,31 @@ describe('a saved search', () => {
       entry({ kind: 'search', sel: { kind: 'all' }, searchQuery: 'wayland' }),
       true
     )
-    expect(request).toEqual({ kind: 'search', query: 'wayland' })
+    expect(request).toEqual({ kind: 'search', query: 'wayland', path: '/news/' })
   })
 
   it('falls back to an empty query when the search carries none', () => {
     const request = selectRequest(entry({ kind: 'search', sel: { kind: 'all' } }), false)
-    expect(request).toEqual({ kind: 'search', query: '' })
+    expect(request).toEqual({ kind: 'search', query: '', path: '/news/' })
+  })
+
+  it('takes the route from the entry, not from a constant', () => {
+    // If a saved search ever carries a narrower scope, the route follows it
+    // rather than silently disagreeing with it - which is the whole defect.
+    expect(
+      selectRequest(entry({ kind: 'search', sel: { kind: 'feed', id: 7 }, searchQuery: 'x' }), false)
+    ).toEqual({ kind: 'search', query: 'x', path: '/news/feed/7' })
+  })
+
+  it('always carries a route, so the scope can never come from a stale one', () => {
+    for (const q of ['rust', '', 'a b c']) {
+      const request = selectRequest(
+        entry({ kind: 'search', sel: { kind: 'all' }, searchQuery: q }),
+        true
+      )
+      expect(request.kind).toBe('search')
+      expect(request).toHaveProperty('path')
+    }
   })
 })
 
