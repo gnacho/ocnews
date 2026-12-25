@@ -726,6 +726,7 @@ useKeyboardShortcuts(
     open: dialogsOpen(DIALOGS),
     hasDetail: detail.value != null,
     itemCount: items.value.length,
+    searchRunning: searchActive.value,
     hasUnread: hasUnread(headerUnreadState.value),
     goTargets: (['all', 'starred', 'podcasts'] as const).filter((t) =>
       navEntries.value.some((x) => x.kind === GO_KIND[t])
@@ -748,6 +749,10 @@ useKeyboardShortcuts(
     markAllRead: () => markAllRead(),
     refresh: () => refreshNow(),
     focusSearch: () => focusSearch(),
+    // La misma función que la cruz de la caja: vaciar el texto sin recargar
+    // dejaba los resultados en pantalla bajo una cabecera que ya decía otra
+    // cosa, que es lo que hacía el Escape del navegador (#190).
+    clearSearch: () => clearSearch(),
     toggleShortcuts: () => {
       showShortcuts.value = !showShortcuts.value
     }

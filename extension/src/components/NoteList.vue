@@ -50,7 +50,7 @@
           <input
             ref="searchInputEl"
             v-model="searchQuery"
-            type="search"
+            type="text"
             :placeholder="$gettext('Search articles…')"
             :aria-label="$gettext('Search articles')"
             style="flex: 1; min-width: 0; font-size: 13px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--news-input-border); background: transparent; color: inherit"

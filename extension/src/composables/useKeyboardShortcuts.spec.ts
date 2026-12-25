@@ -33,6 +33,7 @@ function context(over: Partial<ShortcutContext> = {}): ShortcutContext {
     open: opened(),
     hasDetail: false,
     itemCount: 10,
+    searchRunning: false,
     hasUnread: true,
     goTargets: ALL_GO_TARGETS,
     gPressedAt: 0,
@@ -165,8 +166,33 @@ describe('Escape', () => {
     })
   })
 
-  it('does nothing when there is no dialog to close', () => {
+  it('does nothing when there is no dialog to close and no search running', () => {
     expect(press('Escape').action).toEqual({ kind: 'none' })
+  })
+
+  it('clears a running search when no dialog is in front', () => {
+    // The box used to be type="search", so Chromium cleared it on Escape by
+    // itself - which changed the text through v-model without reloading, and
+    // left the results of a search the header no longer named (#190). The key
+    // is ours now, so it goes through clearSearch() and reloads.
+    expect(press('Escape', {}, { searchRunning: true }).action).toEqual({ kind: 'clearSearch' })
+  })
+
+  it('clears the search while typing, which is where you are when you press it', () => {
+    expect(press('Escape', { targetTag: 'INPUT' }, { searchRunning: true }).action).toEqual({
+      kind: 'clearSearch'
+    })
+  })
+
+  it('closes the dialog instead, and does not also clear the search behind it', () => {
+    // Escape doing two things at once on two different layers is what #149
+    // ruled out: the dialog is in front, so the dialog is what it closes.
+    for (const dialog of ESCAPE_ORDER) {
+      expect(press('Escape', {}, { open: opened(dialog), searchRunning: true }).action).toEqual({
+        kind: 'close',
+        dialog
+      })
+    }
   })
 
   it('still works while typing, which is how a dialog with a field is closed', () => {
@@ -374,6 +400,7 @@ describe('useKeyboardShortcuts on a mounted view', () => {
     markAllRead: vi.fn(),
     refresh: vi.fn(),
     focusSearch: vi.fn(),
+    clearSearch: vi.fn(),
     toggleShortcuts: vi.fn()
   })
 
@@ -395,6 +422,7 @@ describe('useKeyboardShortcuts on a mounted view', () => {
     open: opened(),
     hasDetail: false,
     itemCount: 10,
+    searchRunning: false,
     hasUnread: true,
     goTargets: ALL_GO_TARGETS,
     ...over
