@@ -16,6 +16,7 @@ vi.mock('@opencloud-eu/web-pkg', () => ({
   useClientService: () => ({ httpAuthenticated })
 }))
 
+import type { Selection } from './api'
 import { assertJson, useNewsApi } from './api'
 
 const BASE = '/index.php/apps/news/api/v1-3'
@@ -135,9 +136,10 @@ describe('items()', () => {
 describe('search()', () => {
   it('defaults to read and unread items with a batch of 100', async () => {
     const api = useNewsApi()
-    await api.search('cafe')
+    await api.search('cafe', { kind: 'all' })
     expect(lastGetUrl()).toContain(`${BASE}/items/search`)
     expect(queryOf(lastGetUrl())).toEqual({
+      type: '3',
       query: 'cafe',
       readState: 'all',
       getRead: 'true',
@@ -148,8 +150,9 @@ describe('search()', () => {
 
   it('keeps an empty query and overrides the options', async () => {
     const api = useNewsApi()
-    await api.search('', { readState: 'unread', batchSize: 5, oldestFirst: true })
+    await api.search('', { kind: 'all' }, { readState: 'unread', batchSize: 5, oldestFirst: true })
     expect(queryOf(lastGetUrl())).toEqual({
+      type: '3',
       query: '',
       readState: 'unread',
       getRead: 'false',
@@ -239,7 +242,7 @@ describe('read state', () => {
 
   it('asks the search for the read ones too', async () => {
     const api = useNewsApi()
-    await api.search('cafe', { readState: 'read' })
+    await api.search('cafe', { kind: 'all' }, { readState: 'read' })
     expect(queryOf(lastGetUrl())).toMatchObject({ readState: 'read', getRead: 'true' })
   })
 
@@ -254,7 +257,7 @@ describe('read state', () => {
     // Without it the second page is the first page again, so everything past
     // the first batch is unreachable (#176).
     const api = useNewsApi()
-    await api.search('cafe', { batchSize: 50, offset: 940 })
+    await api.search('cafe', { kind: 'all' }, { batchSize: 50, offset: 940 })
     expect(queryOf(lastGetUrl())).toMatchObject({ batchSize: '50', offset: '940' })
   })
 
@@ -264,9 +267,56 @@ describe('read state', () => {
     expect(queryOf(lastGetUrl())).toMatchObject({ offset: '940' })
   })
 
+  it('searches where the user is looking, not the whole account', async () => {
+    // The header kept saying "Tech" over results from every feed, because the
+    // scoping the server supports was simply never sent (#179).
+    const api = useNewsApi()
+    await api.search('cafe', { kind: 'feed', id: 12 })
+    expect(queryOf(lastGetUrl())).toMatchObject({ type: '0', id: '12' })
+
+    await api.search('cafe', { kind: 'folder', id: 3 })
+    expect(queryOf(lastGetUrl())).toMatchObject({ type: '1', id: '3' })
+
+    await api.search('cafe', { kind: 'starred' })
+    expect(queryOf(lastGetUrl())).toMatchObject({ type: '2' })
+
+    await api.search('cafe', { kind: 'all' })
+    expect(queryOf(lastGetUrl())).toMatchObject({ type: '3' })
+  })
+
+  it('sends an id only for the scopes that have one', async () => {
+    // type 2 and 3 are the scope by themselves; an id alongside them is a
+    // parameter the server has to ignore.
+    const api = useNewsApi()
+    await api.search('cafe', { kind: 'starred' })
+    expect(queryOf(lastGetUrl())).not.toHaveProperty('id')
+    await api.search('cafe', { kind: 'all' })
+    expect(queryOf(lastGetUrl())).not.toHaveProperty('id')
+  })
+
+  it('maps the selection the same way for the list and for the search', async () => {
+    // One mapping, not two: the list had it inline and the search had none.
+    const api = useNewsApi()
+    const scopeOf = async (call: () => Promise<unknown>) => {
+      await call()
+      const q = queryOf(lastGetUrl()) as Record<string, string>
+      return { type: q.type, id: q.id }
+    }
+    for (const sel of [
+      { kind: 'feed', id: 12 },
+      { kind: 'folder', id: 3 },
+      { kind: 'starred' },
+      { kind: 'all' }
+    ] as Selection[]) {
+      expect(await scopeOf(() => api.search('cafe', sel))).toEqual(
+        await scopeOf(() => api.items(sel, {}))
+      )
+    }
+  })
+
   it('sends no cursor for the first page', async () => {
     const api = useNewsApi()
-    await api.search('cafe')
+    await api.search('cafe', { kind: 'all' })
     expect(queryOf(lastGetUrl())).not.toHaveProperty('offset')
     await api.savedSearchItems(7)
     expect(queryOf(lastGetUrl())).not.toHaveProperty('offset')

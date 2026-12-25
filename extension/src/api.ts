@@ -134,6 +134,21 @@ export function assertJson(path: string, data: unknown, headers: unknown): void 
   )
 }
 
+/**
+ * Cómo viaja una selección en la URL.
+ *
+ * Estaba escrito dentro de `items` y la búsqueda no lo mandaba en absoluto, así
+ * que buscar dentro de una carpeta devolvía resultados de toda la cuenta bajo
+ * el nombre de la carpeta (#179). Aquí una sola vez para que los dos endpoints
+ * no puedan describir ámbitos distintos.
+ */
+function selectionParams(sel: Selection): Record<string, string> {
+  const type = sel.kind === 'feed' ? 0 : sel.kind === 'folder' ? 1 : sel.kind === 'starred' ? 2 : 3
+  const params: Record<string, string> = { type: String(type) }
+  if (sel.kind === 'feed' || sel.kind === 'folder') params.id = String(sel.id)
+  return params
+}
+
 export function useNewsApi() {
   const client = useClientService()
 
@@ -168,9 +183,7 @@ export function useNewsApi() {
     ) => {
       const readState = opts.readState ?? 'unread'
       const params: Record<string, string> = {
-        type: String(
-          sel.kind === 'feed' ? 0 : sel.kind === 'folder' ? 1 : sel.kind === 'starred' ? 2 : 3
-        ),
+        ...selectionParams(sel),
         readState,
         // getRead travels alongside, so an ocapps that predates readState
         // keeps behaving as it does today - unread, or everything - instead of
@@ -179,12 +192,17 @@ export function useNewsApi() {
         batchSize: String(opts.batchSize ?? -1),
         oldestFirst: String(opts.oldestFirst ?? false)
       }
-      if (sel.kind === 'feed' || sel.kind === 'folder') params.id = String(sel.id)
       if (opts.offset) params.offset = String(opts.offset)
       return get('/items', params) as Promise<{ items: Item[] }>
     },
     search: (
       query: string,
+      /**
+       * Dónde buscar. Obligatoria y no un opcional con valor por defecto: quien
+       * llame tiene que decidir el ámbito, porque olvidarlo es volver a buscar
+       * en toda la cuenta sin que nada lo diga (#179).
+       */
+      sel: Selection,
       opts: {
         batchSize?: number
         readState?: ReadState
@@ -195,6 +213,7 @@ export function useNewsApi() {
     ) => {
       const readState = opts.readState ?? 'all'
       const params: Record<string, string> = {
+        ...selectionParams(sel),
         query,
         readState,
         getRead: String(readState !== 'unread'),

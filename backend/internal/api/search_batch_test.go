@@ -117,3 +117,59 @@ func TestSearchAPIPaginates(t *testing.T) {
 		t.Fatalf("dos páginas dan %d de 150 resultados", len(page1)+len(page2))
 	}
 }
+
+// TestSearchAPIScope: el type/id llega al endpoint de búsqueda igual que al de
+// la lista. El cliente no lo mandaba y los resultados salían de toda la cuenta
+// bajo el nombre de la carpeta que se estaba mirando (#179).
+func TestSearchAPIScope(t *testing.T) {
+	e := newTestEnv(t, &fakeFetcher{})
+	code, body := e.do(t, "POST", "/folders", e.user, e.pass, map[string]string{"name": "Tech"})
+	if code != 200 {
+		t.Fatalf("crear carpeta: %d %s", code, body)
+	}
+	var fr struct {
+		Folders []struct{ ID int64 }
+	}
+	decode(t, body, &fr)
+	folderID := fr.Folders[0].ID
+
+	feedID := func(url string, folder *int64) int64 {
+		payload := map[string]any{"url": url}
+		if folder != nil {
+			payload["folderId"] = *folder
+		}
+		code, body := e.do(t, "POST", "/feeds", e.user, e.pass, payload)
+		if code != 200 {
+			t.Fatalf("crear feed %s: %d %s", url, code, body)
+		}
+		var res struct {
+			Feeds []struct{ ID int64 }
+		}
+		decode(t, body, &res)
+		return res.Feeds[0].ID
+	}
+	// el fake titula "Item %d de %s" y genera len(url) artículos
+	inFolder := feedID("https://in.example/0123456789", &folderID)
+	loose := feedID("https://out.example/0123456789012345", nil)
+
+	all := searchCount(t, e, "/items/search", "query=Item")
+	onlyFolder := searchCount(t, e, "/items/search", fmt.Sprintf("query=Item&type=1&id=%d", folderID))
+	onlyIn := searchCount(t, e, "/items/search", fmt.Sprintf("query=Item&type=0&id=%d", inFolder))
+	onlyLoose := searchCount(t, e, "/items/search", fmt.Sprintf("query=Item&type=0&id=%d", loose))
+
+	if onlyIn == 0 || onlyLoose == 0 {
+		t.Fatalf("los dos feeds deberían tener resultados: %d y %d", onlyIn, onlyLoose)
+	}
+	if onlyIn == onlyLoose {
+		t.Fatalf("los feeds se sembraron con el mismo número de artículos: %d", onlyIn)
+	}
+	if all != onlyIn+onlyLoose {
+		t.Errorf("sin ámbito deberían venir los %d de los dos feeds, vinieron %d", onlyIn+onlyLoose, all)
+	}
+	if onlyFolder != onlyIn {
+		t.Errorf("la carpeta debería devolver los %d de su feed, devolvió %d", onlyIn, onlyFolder)
+	}
+	if onlyLoose == all {
+		t.Errorf("el feed suelto devolvió todos los resultados: el ámbito no se aplica")
+	}
+}
