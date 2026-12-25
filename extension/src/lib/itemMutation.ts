@@ -4,7 +4,7 @@
 // tres sitios de la vista, los tres sin try, así que un fallo dejaba la estrella
 // encendida, no decía nada y la promesa rechazada se perdía en el @click.
 
-/** Las cuatro llamadas de un artículo, más \"no hay nada que llamar\". */
+/** Las cuatro llamadas de un artículo, más "no hay nada que llamar". */
 export type ItemCall = 'star' | 'unstar' | 'markRead' | 'markUnread' | 'none'
 
 /** Lo que la vista necesita de la API para esto. */
