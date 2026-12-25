@@ -237,6 +237,7 @@ import {
 } from 'lucide-vue-next'
 import SettingsDialog from '../components/SettingsDialog.vue'
 import NoteList from '../components/NoteList.vue'
+import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '../lib/apiError'
 import { buildNavEntries, type NavEntry } from '../lib/nav'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
@@ -510,7 +511,7 @@ async function loadItems(append = false) {
     if (!append) listIndex.value = -1
     moreAvailable.value = res.items.length >= BATCH
   } catch (e) {
-    error.value = $gettext('Could not load items: ') + errText(e)
+    error.value = $gettext('Could not load items: ') + apiErrorDetail(e)
   } finally {
     loading.value = false
   }
@@ -644,7 +645,7 @@ async function refreshNow() {
     await loadSidebar()
     await loadItems()
   } catch (e) {
-    error.value = $gettext('Refresh failed: ') + errText(e)
+    error.value = $gettext('Refresh failed: ') + apiErrorDetail(e)
   } finally {
     refreshing.value = false
   }
@@ -678,12 +679,14 @@ async function subscribeFeed() {
     await loadSidebar()
     await loadItems()
   } catch (e: unknown) {
-    const resp = (e as { response?: { status?: number; data?: { error?: { code?: string; message?: string } } } })?.response
-    if (resp?.data?.error?.code === 'feed_auth_required') {
+    if (isApiErrorCode(e, 'feed_auth_required')) {
       // el origen pide auth: abrir los campos de credenciales y avisar
       newFeedAuth.value = true
-      addFeedError.value = resp.data.error.message || $gettext('This feed requires authentication (username and password)')
-    } else if (resp?.status === 422) {
+      addFeedError.value = apiErrorMessage(
+        e,
+        $gettext('This feed requires authentication (username and password)')
+      )
+    } else if (readApiError(e).status === 422) {
       // no es un feed directo: probar autodetección en la URL del sitio
       try {
         const res = await api.discover(url)
@@ -707,9 +710,9 @@ async function subscribeFeed() {
       } catch {
         /* si discover también falla, caemos al error genérico */
       }
-      addFeedError.value = extractErrorMessage(e, $gettext('Could not subscribe to the feed'))
+      addFeedError.value = apiErrorMessage(e, $gettext('Could not subscribe to the feed'))
     } else {
-      addFeedError.value = extractErrorMessage(e, $gettext('Could not subscribe to the feed'))
+      addFeedError.value = apiErrorMessage(e, $gettext('Could not subscribe to the feed'))
     }
   } finally {
     subscribing.value = false
@@ -737,7 +740,7 @@ async function subscribeDiscovered() {
   } catch (e) {
     // cerrar el selector para que el error se vea en el diálogo de añadir
     discoverPickerOpen.value = false
-    addFeedError.value = extractErrorMessage(e, $gettext('Could not subscribe to the feed'))
+    addFeedError.value = apiErrorMessage(e, $gettext('Could not subscribe to the feed'))
   } finally {
     discoverSubscribing.value = false
   }
@@ -784,7 +787,7 @@ async function confirmTextPrompt() {
     textPrompt.value = null
     await loadSidebar()
   } catch (e) {
-    error.value = errText(e)
+    error.value = apiErrorDetail(e)
   } finally {
     textPromptSaving.value = false
   }
@@ -826,7 +829,7 @@ async function confirmMove() {
     moveOpen.value = false
     await loadSidebar()
   } catch (e) {
-    error.value = errText(e)
+    error.value = apiErrorDetail(e)
   } finally {
     moveSaving.value = false
   }
@@ -869,7 +872,7 @@ async function saveCredentials() {
     credOpen.value = false
     await loadSidebar()
   } catch (e) {
-    error.value = extractErrorMessage(e, $gettext('Could not save credentials'))
+    error.value = apiErrorMessage(e, $gettext('Could not save credentials'))
   } finally {
     credSaving.value = false
   }
@@ -882,7 +885,7 @@ async function removeCredentials() {
     credOpen.value = false
     await loadSidebar()
   } catch (e) {
-    error.value = extractErrorMessage(e, $gettext('Could not save credentials'))
+    error.value = apiErrorMessage(e, $gettext('Could not save credentials'))
   } finally {
     credSaving.value = false
   }
@@ -902,7 +905,7 @@ async function toggleShare() {
       await api.unshareItem(detail.value.id)
       sharedUrl.value = ''
     } catch (e) {
-      error.value = $gettext('Could not stop sharing: ') + errText(e)
+      error.value = $gettext('Could not stop sharing: ') + apiErrorDetail(e)
     }
     return
   }
@@ -917,7 +920,7 @@ async function toggleShare() {
     }
     error.value = $gettext('Share link copied')
   } catch (e) {
-    error.value = $gettext('Could not share article: ') + errText(e)
+    error.value = $gettext('Could not share article: ') + apiErrorDetail(e)
   }
 }
 
@@ -956,7 +959,7 @@ async function deleteEntry(entry: NavEntry) {
     await loadSidebar()
     await loadItems()
   } catch (e) {
-    error.value = $gettext('Delete failed: ') + errText(e)
+    error.value = $gettext('Delete failed: ') + apiErrorDetail(e)
   }
 }
 
@@ -995,7 +998,7 @@ async function saveFilter() {
     })
     closeFilter()
   } catch (e) {
-    error.value = $gettext('Could not save filter: ') + errText(e)
+    error.value = $gettext('Could not save filter: ') + apiErrorDetail(e)
   } finally {
     filterSaving.value = false
   }
@@ -1008,7 +1011,7 @@ async function clearFilter() {
     await api.deleteFilter(filterFeedId.value)
     closeFilter()
   } catch (e) {
-    error.value = $gettext('Could not clear filter: ') + errText(e)
+    error.value = $gettext('Could not clear filter: ') + apiErrorDetail(e)
   } finally {
     filterSaving.value = false
   }
@@ -1060,7 +1063,7 @@ async function saveRules() {
     else await api.updateMyRules(payload)
     rulesOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save rules: ') + errText(e)
+    error.value = $gettext('Could not save rules: ') + apiErrorDetail(e)
   } finally {
     rulesSaving.value = false
   }
@@ -1073,7 +1076,7 @@ async function clearRules() {
     else await api.updateMyRules({ block: '', keep: '' })
     rulesOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not clear rules: ') + errText(e)
+    error.value = $gettext('Could not clear rules: ') + apiErrorDetail(e)
   } finally {
     rulesSaving.value = false
   }
@@ -1108,7 +1111,7 @@ async function addAutoReadRule() {
     const res = await api.autoRead()
     autoReadRules.value = res.rules
   } catch (e) {
-    error.value = $gettext('Could not add auto-read rule: ') + errText(e)
+    error.value = $gettext('Could not add auto-read rule: ') + apiErrorDetail(e)
   } finally {
     autoReadSaving.value = false
   }
@@ -1119,7 +1122,7 @@ async function removeAutoRead(rule: AutoReadRule) {
     await api.deleteAutoRead(rule.id)
     autoReadRules.value = autoReadRules.value.filter((x) => x.id !== rule.id)
   } catch (e) {
-    error.value = $gettext('Could not delete rule: ') + errText(e)
+    error.value = $gettext('Could not delete rule: ') + apiErrorDetail(e)
   }
 }
 
@@ -1151,7 +1154,7 @@ async function saveScraper() {
     await api.setFeedScraper(scraperFeedId.value, scraperForm.value.trim())
     scraperOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save scraper: ') + errText(e)
+    error.value = $gettext('Could not save scraper: ') + apiErrorDetail(e)
   } finally {
     scraperSaving.value = false
   }
@@ -1179,7 +1182,7 @@ async function saveRetention() {
     await api.setRetention(retentionFeedId.value, days)
     retentionOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save retention: ') + errText(e)
+    error.value = $gettext('Could not save retention: ') + apiErrorDetail(e)
   } finally {
     retentionSaving.value = false
   }
@@ -1218,7 +1221,7 @@ async function saveSettings() {
     applyThemeSettings(updated)
     settingsOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save settings: ') + errText(e)
+    error.value = $gettext('Could not save settings: ') + apiErrorDetail(e)
   } finally {
     settingsSaving.value = false
   }
@@ -1235,7 +1238,7 @@ async function exportOpml() {
     a.click()
     URL.revokeObjectURL(url)
   } catch (e) {
-    error.value = $gettext('Export failed: ') + errText(e)
+    error.value = $gettext('Export failed: ') + apiErrorDetail(e)
   }
 }
 
@@ -1247,21 +1250,8 @@ async function importOpml(file: File) {
     await refreshNow()
     window.alert($gettext('Imported') + `: ${res.data.imported}, ` + $gettext('skipped') + `: ${res.data.skipped}`)
   } catch (e) {
-    error.value = $gettext('Import failed: ') + errText(e)
+    error.value = $gettext('Import failed: ') + apiErrorDetail(e)
   }
-}
-
-function errText(e: unknown): string {
-  const anyE = e as { response?: { status?: number; data?: unknown }; message?: string }
-  if (anyE?.response?.status) return `HTTP ${anyE.response.status}`
-  return anyE?.message ?? String(e)
-}
-
-function extractErrorMessage(e: unknown, fallback: string): string {
-  const anyE = e as { response?: { status?: number } }
-  if (anyE?.response?.status === 409) return $gettext('Already subscribed')
-  if (anyE?.response?.status === 422) return $gettext('Feed not readable')
-  return fallback
 }
 
 watch(selection, () => loadItems())
@@ -1269,15 +1259,12 @@ watch(readState, () => loadItems())
 watch(oldestFirst, () => loadItems())
 watch(() => route.value.fullPath, () => (detail.value = null))
 
-// Favicon de la app: al abrir News ponemos el icono de la extensión en la
-// pestaña; al salir restauramos el del host. El host aplica el favicon por
-// tema (link[rel~='icon']), así que guardamos el original al montar.
 onMounted(async () => {
   try {
     await loadSettings()
     await loadSidebar()
   } catch (e) {
-    error.value = $gettext('Could not load folders/feeds: ') + errText(e)
+    error.value = $gettext('Could not load folders/feeds: ') + apiErrorDetail(e)
   }
   await loadItems()
 })
