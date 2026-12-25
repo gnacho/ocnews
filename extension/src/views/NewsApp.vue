@@ -241,6 +241,7 @@ import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '.
 import { buildNavEntries, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
 import { BATCH, effectiveReadState, fetchSelection, mergePage } from '../lib/itemQuery'
+import { markReadRequest } from '../lib/markRead'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
@@ -657,10 +658,41 @@ async function loadMore() {
 }
 
 async function markAllRead() {
-  const newest = items.value.reduce((a, i) => Math.max(a, i.id), 0)
-  await api.markAllRead(newest)
-  await loadSidebar()
-  await loadItems()
+  try {
+    // El ámbito depende de dónde estés: llamar siempre al de toda la cuenta
+    // marcaba leídos artículos de feeds sin abrir (#134). El corte lo da el
+    // servidor, no el máximo de la lista en pantalla.
+    const request = markReadRequest(selection.value, {
+      newestItemId: await currentNewest(),
+      items: items.value
+    })
+    switch (request.kind) {
+      case 'feed':
+        await api.markFeedRead(request.feedId, request.newestItemId)
+        break
+      case 'folder':
+        await api.markFolderRead(request.folderId, request.newestItemId)
+        break
+      case 'all':
+        await api.markAllRead(request.newestItemId)
+        break
+      case 'items':
+        await api.markReadMultiple(request.ids)
+        break
+      case 'none':
+        return
+      default: {
+        // Una selección nueva sin llamada propia es un error de compilación,
+        // no una petición que se cae por el último else (#129).
+        const unhandled: never = request
+        return unhandled
+      }
+    }
+    await loadSidebar()
+    await loadItems()
+  } catch (e) {
+    error.value = $gettext('Could not mark as read: ') + apiErrorDetail(e)
+  }
 }
 
 async function subscribeFeed() {
