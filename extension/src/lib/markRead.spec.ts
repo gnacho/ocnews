@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Item, Selection } from '../api'
-import { markReadRequest } from './markRead'
+import { markReadItems, markReadRequest } from './markRead'
 
 function item(id: number, unread = true, feedId = 7): Item {
   return { id, unread, feedId } as Item
@@ -153,5 +153,39 @@ describe('a selection it does not know', () => {
     const alien = { kind: 'playlist', id: 1 } as unknown as Selection
     const request = markReadRequest(alien, { newestItemId: 500, items: loaded })
     expect(request?.kind).not.toBe('all')
+  })
+})
+
+describe('which loaded items can be used', () => {
+  const onScreen = { selection: { kind: 'feed', id: 3 } as Selection, items: loaded }
+
+  it('uses the list on screen when it is the list being marked', () => {
+    expect(markReadItems({ kind: 'feed', id: 3 }, onScreen)).toEqual(loaded)
+  })
+
+  it('uses nothing when marking something else', () => {
+    // The list belongs to the current selection, so marking feed 9 from its
+    // context menu while feed 3 is open would send feed 3's article ids (#168).
+    expect(markReadItems({ kind: 'feed', id: 9 }, onScreen)).toEqual([])
+  })
+
+  it('does not confuse a folder with the feed of the same number', () => {
+    expect(markReadItems({ kind: 'folder', id: 3 }, onScreen)).toEqual([])
+  })
+
+  it('works for the scopes that have no endpoint, which is the point of it', () => {
+    // starred and podcasts are marked by id, so this is the only case where
+    // the answer changes what gets sent.
+    const starred = { selection: { kind: 'starred' } as Selection, items: loaded }
+    expect(markReadItems({ kind: 'starred' }, starred)).toEqual(loaded)
+    expect(markReadItems({ kind: 'podcasts' }, starred)).toEqual([])
+  })
+
+  it("feeds markReadRequest an empty scope rather than someone else's ids", () => {
+    const request = markReadRequest(
+      { kind: 'starred' },
+      { newestItemId: 500, items: markReadItems({ kind: 'starred' }, onScreen) }
+    )
+    expect(request).toEqual({ kind: 'none' })
   })
 })
