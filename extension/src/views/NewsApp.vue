@@ -238,7 +238,7 @@ import {
 import SettingsDialog from '../components/SettingsDialog.vue'
 import NoteList from '../components/NoteList.vue'
 import type { NavEntry } from '../lib/nav'
-import ReaderPane, { type ReaderStyle } from '../components/ReaderPane.vue'
+import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
 import FeedFilterDialog from '../components/FeedFilterDialog.vue'
 import RetentionDialog from '../components/RetentionDialog.vue'
@@ -256,6 +256,7 @@ import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
 import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState } from '../api'
 import { useListWidth } from '../composables/useListWidth'
 import { useKeyboardShortcuts, type GoTarget } from '../composables/useKeyboardShortcuts'
+import { useReaderTheme } from '../composables/useReaderTheme'
 
 const { $gettext } = useGettext()
 const router = useRouter()
@@ -321,59 +322,20 @@ const {
 
 const searchActive = computed(() => searchQuery.value.trim() !== '')
 
-const userTheme = ref('system')
-const userWidth = ref('wide')
-const userFont = ref('default')
-const userFontSize = ref('15')
-
-// Tema real: elige setting del usuario o prefiere sistema. Escucha cambios de
-// prefers-color-scheme para que "System" funcione sin recargar.
-const mediaDark = window.matchMedia('(prefers-color-scheme: dark)')
-const systemDark = ref(mediaDark.matches)
-function onMediaChange(e: MediaQueryListEvent | MediaQueryList) {
-  systemDark.value = 'matches' in e ? e.matches : (e as MediaQueryList).matches
-}
-const effectiveTheme = computed(() => {
-  if (userTheme.value === 'system') return systemDark.value ? 'dark' : 'light'
-  return userTheme.value
-})
-const themeClass = computed(() => `news-theme-${effectiveTheme.value}`)
-
-const readerClass = computed(() => `news-theme-${effectiveTheme.value}`)
-const readerMaxWidth = computed(() => ({ narrow: '52ch', normal: '72ch', wide: '100%' })[userWidth.value] ?? '100%')
-const readerFontFamily = computed(
-  () =>
-    ({
-      default: '',
-      serif: "Georgia, 'Times New Roman', serif",
-      sans: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-      mono: "ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace"
-    })[userFont.value] ?? ''
-)
-const readerFontSizePx = computed(() => `${userFontSize.value || '15'}px`)
-const readerBg = computed(() =>
-  effectiveTheme.value === 'dark' ? 'var(--news-bg)' : effectiveTheme.value === 'light' ? 'var(--news-bg)' : ''
-)
-const readerFg = computed(() =>
-  effectiveTheme.value === 'dark' ? 'var(--news-fg)' : effectiveTheme.value === 'light' ? 'var(--news-fg)' : ''
-)
-
-const readerStyle = computed<ReaderStyle>(() => ({
-  class: readerClass.value,
-  maxWidth: readerMaxWidth.value,
-  fontFamily: readerFontFamily.value,
-  fontSizePx: readerFontSizePx.value,
-  bg: readerBg.value,
-  fg: readerFg.value
-}))
+// Tema y tipografía del lector: derivación pura de cuatro ajustes más la
+// preferencia del sistema, probada en useReaderTheme. El listener de
+// prefers-color-scheme vive con el composable, para que "System" funcione sin
+// recargar y se retire solo al desmontar.
+const {
+  themeClass,
+  readerStyle,
+  applySettings: applyThemeSettings
+} = useReaderTheme()
 
 async function loadSettings() {
   try {
     const s = await api.mySettings()
-    userTheme.value = s.theme || 'system'
-    userWidth.value = s.readerMaxWidth || 'wide'
-    userFont.value = s.readerFont || 'default'
-    userFontSize.value = s.readerFontSize || '15'
+    applyThemeSettings(s)
     // ancho de lista persistido en el backend (tras cualquier refresco)
     applyRemoteListWidth(s.readerListWidth)
   } catch {
@@ -1334,10 +1296,7 @@ async function saveSettings() {
       ntfyTopic: settingsForm.value.ntfyTopic?.trim() ?? '',
       linkHygiene: settingsForm.value.linkHygiene || 'clean'
     })
-    userTheme.value = updated.theme || 'system'
-    userWidth.value = updated.readerMaxWidth || 'wide'
-    userFont.value = updated.readerFont || 'default'
-    userFontSize.value = updated.readerFontSize || '15'
+    applyThemeSettings(updated)
     settingsOpen.value = false
   } catch (e) {
     error.value = $gettext('Could not save settings: ') + errText(e)
@@ -1434,7 +1393,6 @@ function restoreHostFavicon() {
 
 onMounted(async () => {
   applyNewsFavicon()
-  mediaDark.addEventListener('change', onMediaChange)
   try {
     await loadSettings()
     await loadSidebar()
@@ -1446,7 +1404,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
   restoreHostFavicon()
-  mediaDark.removeEventListener('change', onMediaChange)
   resizeEnd()
 })
 </script>
