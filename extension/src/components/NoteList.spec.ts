@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 
 vi.mock('vue3-gettext', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -219,5 +220,68 @@ describe('NoteList read state selector', () => {
   it('shows the state it was given, so a reload does not lie about the filter', () => {
     const select = mountList({ readState: 'read' as const }).findAll('select')[0]
     expect((select.element as HTMLSelectElement).value).toBe('read')
+  })
+})
+
+describe('keeping the selected row in view', () => {
+  // happy-dom does not implement scrollIntoView, which is also why the
+  // component calls it optionally rather than assuming it exists.
+  /** Records which row was scrolled to, not only that something was. */
+  function spyRows() {
+    const calls: Array<{ id: string | null; options?: ScrollIntoViewOptions }> = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value(this: HTMLElement, options?: ScrollIntoViewOptions) {
+        calls.push({ id: this.getAttribute('data-item-id'), options })
+      }
+    })
+    return calls
+  }
+
+  const three = [makeItem({ id: 1 }), makeItem({ id: 2 }), makeItem({ id: 3 })]
+
+  it('scrolls to the row when the selection moves, asking for the nearest edge', async () => {
+    // #151: j/k changed the selection and the list never moved, so the
+    // highlight went off screen and no row looked selected at all. 'nearest'
+    // is what keeps an already visible row from jumping.
+    const wrapper = mountList({ items: three, selectedId: 1 })
+    await nextTick()
+    const calls = spyRows()
+    await wrapper.setProps({ selectedId: 3 })
+    await nextTick()
+    // The row matters, not just that something scrolled: querying the first
+    // [data-item-id] instead of the selected one always scrolls to the top.
+    expect(calls).toEqual([{ id: '3', options: { block: 'nearest' } }])
+  })
+
+  it('waits for the render, so a row from a list that just arrived is found', async () => {
+    // Changing feed replaces the items and the selection at once, and without
+    // the nextTick the new row is not in the DOM yet. This is the case the
+    // mutation that removes it has to fail on.
+    const wrapper = mountList({ items: three, selectedId: 1 })
+    await nextTick()
+    const calls = spyRows()
+    await wrapper.setProps({ items: [makeItem({ id: 77 })], selectedId: 77 })
+    await nextTick()
+    expect(calls).toEqual([{ id: '77', options: { block: 'nearest' } }])
+  })
+
+  it('does nothing when the selection is cleared', async () => {
+    const wrapper = mountList({ items: three, selectedId: 2 })
+    await nextTick()
+    const calls = spyRows()
+    await wrapper.setProps({ selectedId: null })
+    await nextTick()
+    expect(calls).toHaveLength(0)
+  })
+
+  it('marks the selected row for assistive technology', async () => {
+    const wrapper = mountList({ items: three, selectedId: 2 })
+    const rows = wrapper.findAll('[data-testid="note-row"]')
+    expect(rows.map((r) => r.attributes('aria-current'))).toEqual([undefined, 'true', undefined])
+    await wrapper.setProps({ selectedId: 3 })
+    const after = wrapper.findAll('[data-testid="note-row"]')
+    expect(after.map((r) => r.attributes('aria-current'))).toEqual([undefined, undefined, 'true'])
   })
 })

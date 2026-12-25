@@ -87,11 +87,13 @@
       {{ $gettext('No articles') }}
     </p>
 
-    <ul v-else style="flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0">
+    <ul v-else ref="listEl" style="flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0">
       <li
         v-for="item in items"
         :key="item.id"
         data-testid="note-row"
+        :data-item-id="item.id"
+        :aria-current="selectedId === item.id ? 'true' : undefined"
         style="display: flex; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--news-border-lighter); cursor: pointer"
         :style="{
           background: selectedId === item.id ? 'var(--news-hover-bg)' : 'transparent',
@@ -149,7 +151,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { BookmarkPlus, CheckCheck, Copy, Mail, MailOpen, Search, Star, X } from 'lucide-vue-next'
 import { useGettext } from 'vue3-gettext'
 
@@ -188,6 +190,29 @@ const emit = defineEmits<{
 
 const { $gettext, $ngettext } = useGettext()
 const searchInputEl = ref<HTMLInputElement | null>(null)
+
+// La fila seleccionada se trae a la vista: con j/k el resaltado se iba fuera de
+// pantalla y la lista se quedaba sin ninguna fila marcada mientras el lector
+// enseñaba otra cosa (#151).
+//
+// Se busca en el DOM en el momento en vez de llevar un registro de filas: un
+// registro habría que limpiarlo al cambiar de feed y una referencia olvidada a
+// un nodo desmontado no la detecta ningún test.
+const listEl = ref<HTMLElement | null>(null)
+
+watch(
+  () => props.selectedId,
+  async (id) => {
+    if (id == null) return
+    // Hace falta esperar al render: al cambiar de feed la fila seleccionada es
+    // de la lista nueva y todavía no está en el DOM.
+    await nextTick()
+    const row = listEl.value?.querySelector(`[data-item-id="${id}"]`)
+    // happy-dom no implementa scrollIntoView, ni los navegadores viejos: no se
+    // da por supuesto.
+    if (row instanceof HTMLElement) row.scrollIntoView?.({ block: 'nearest' })
+  }
+)
 
 function snippet(item: Item) {
   return itemSnippet(item)
