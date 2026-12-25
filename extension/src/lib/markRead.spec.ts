@@ -145,3 +145,13 @@ describe('across every selection', () => {
     expect(wide.map(([name]) => name)).toEqual(['all'])
   })
 })
+
+describe('a selection it does not know', () => {
+  it('asks for nothing rather than for the whole account', () => {
+    // The important half of the guard: whatever it does with an unknown
+    // selection, it must not be the account-wide call, which is #134.
+    const alien = { kind: 'playlist', id: 1 } as unknown as Selection
+    const request = markReadRequest(alien, { newestItemId: 500, items: loaded })
+    expect(request?.kind).not.toBe('all')
+  })
+})

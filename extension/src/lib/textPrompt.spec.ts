@@ -256,3 +256,13 @@ describe('across all five actions', () => {
     expect(promptRequest(prompt({ action: 'renameFolder', value: 'X' }), ctx).kind).toBe('none')
   })
 })
+
+describe('an action it does not know', () => {
+  it('asks for nothing rather than falling into the last branch', () => {
+    // The guard is for runtime drift as much as for the compiler: the old
+    // if/else chain reached its fifth case by position, so an unknown action
+    // was sent as "save search" (#129).
+    const alien = prompt({ action: 'renameSearch' as TextPrompt['action'], value: 'x' })
+    expect(promptRequest(alien, ctx).kind).toBe('none')
+  })
+})
