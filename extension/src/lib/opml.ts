@@ -1,3 +1,6 @@
+import type { Notice } from './notice'
+import { success, warning } from './notice'
+
 // Importar y exportar suscripciones en OPML. Lo que se decide aquí es qué se le
 // dice al usuario, que era justo lo que estaba mal: un import correcto podía
 // reportar "no se pudo importar" y un export vacío se descargaba sin avisar
@@ -68,17 +71,20 @@ export interface ImportTranslators {
  * ', ' + 'skipped' + ': ' + m - y eso no es traducible: ni el plural ni el
  * orden de las dos cifras son iguales en todos los idiomas.
  */
-export function importMessage(outcome: ImportOutcome, tr: ImportTranslators): string {
-  if (outcome.kind === 'none') return tr.t('Nothing was imported')
+export function importNotice(outcome: ImportOutcome, tr: ImportTranslators): Notice {
+  // El tono sale del resultado, no de que la petición haya ido bien: importar
+  // 40 feeds es un éxito, no haber importado nada es un aviso, y los dos
+  // salían del mismo rojo que "Import failed" (#174).
+  if (outcome.kind === 'none') return warning(tr.t('Nothing was imported'))
   if (outcome.kind === 'allKnown') {
-    return tr.t('Nothing new: you were already subscribed to every feed in the file')
+    return warning(tr.t('Nothing new: you were already subscribed to every feed in the file'))
   }
   const added = tr
     .n('Imported %d feed', 'Imported %d feeds', outcome.imported)
     .replace('%d', String(outcome.imported))
-  if (outcome.skipped === 0) return added
+  if (outcome.skipped === 0) return success(added)
   const known = tr
     .n('%d was already subscribed', '%d were already subscribed', outcome.skipped)
     .replace('%d', String(outcome.skipped))
-  return `${added}, ${known}`
+  return success(`${added}, ${known}`)
 }

@@ -39,7 +39,7 @@
       :items="items"
       :feeds="feeds"
       :loading="loading"
-      :error="error"
+      :notice="notice"
       :title="currentTitle"
       :unread-count="unreadCount"
       :search-active="searchActive"
@@ -261,19 +261,21 @@ import { credentialsRequest } from '../lib/credentials'
 import { markReadItems, markReadRequest } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
+import type { Notice } from '../lib/notice'
+import { failure, warning } from '../lib/notice'
 import { createSidebarLoad } from '../lib/sidebarLoad'
-import { runStep, startupMessage } from '../lib/startup'
+import { runStep, startupNotice } from '../lib/startup'
 import {
   applyChange,
-  changeMessage,
+  changeNotice,
   type ChangeOutcome,
   type ChangeText
 } from '../lib/mutation'
-import { exportPlan, importMessage, importOutcome } from '../lib/opml'
+import { exportPlan, importNotice, importOutcome } from '../lib/opml'
 import { discoverOutcome, errorTarget, subscribeFailure } from '../lib/subscribe'
 import { autoReadWithRule, settingsForm as settingsForm_, settingsRequest } from '../lib/settings'
 import { selectRequest } from '../lib/navigate'
-import { shareAction, shareNotice, shareUrl } from '../lib/share'
+import { shareAction, shareMessage, shareOutcome, shareUrl } from '../lib/share'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
@@ -327,7 +329,11 @@ const loading = ref(false)
 // "Cargar más" se deshabilita con él (#162).
 let itemsRequest = 0
 const itemsInFlight = ref(0)
-const error = ref('')
+// Un solo canal para todo lo que la app dice, con el tono dentro: pintarlo
+// siempre de rojo convertía "Share link copied" en un fallo aparente, y
+// compartir es un interruptor (#174). Dos refs en paralelo - texto y color - es
+// justo el par que hay que mantener sincronizado y que causó #149.
+const notice = ref<Notice | null>(null)
 const newFeedUrl = ref('')
 const newFeedAuth = ref(false)
 const newFeedUser = ref('')
@@ -487,14 +493,16 @@ async function toggleFull() {
     const outcome = fullBodyResult(requestedFor, detail.value?.id ?? null, res.body)
     if (outcome.kind === 'stale') return
     if (outcome.kind === 'empty') {
-      error.value = $gettext('No article text could be extracted from this page')
+      // La petición fue bien: esa página no tiene texto que extraer, y el resumen
+      // del feed se queda. No es un fallo.
+      notice.value = warning($gettext('No article text could be extracted from this page'))
       return
     }
     fullBody.value = outcome.body
   } catch (e) {
     if (fullBodyFailureApplies(requestedFor, detail.value?.id ?? null)) {
       fullFailed.value = true
-      error.value = $gettext('Could not load the full article: ') + apiErrorDetail(e)
+      notice.value = failure($gettext('Could not load the full article: ') + apiErrorDetail(e))
     }
   } finally {
     // Solo la última petición manda sobre el indicador: si no, una respuesta
@@ -567,7 +575,7 @@ async function loadItems(append = false) {
   const token = ++itemsRequest
   itemsInFlight.value++
   loading.value = !append
-  error.value = ''
+  notice.value = null
   try {
     const readStateForFetch = effectiveReadState(selection.value, readState.value)
     if (searchActive.value) {
@@ -603,7 +611,7 @@ async function loadItems(append = false) {
     // El error de un feed que el usuario ya ha dejado no se pinta sobre el que
     // está mirando ahora.
     if (isCurrentRequest(token, itemsRequest)) {
-      error.value = $gettext('Could not load items: ') + apiErrorDetail(e)
+      notice.value = failure($gettext('Could not load items: ') + apiErrorDetail(e))
     }
   } finally {
     itemsInFlight.value--
@@ -735,7 +743,7 @@ async function mutateItem(
   message: string
 ) {
   const failed = await applyOptimistic(item, plan, (call) => performItemCall(api, call, item.id))
-  if (failed) error.value = message + apiErrorDetail(failed)
+  if (failed) notice.value = failure(message + apiErrorDetail(failed))
   // Abrir un artículo ya leído no cambia ningún contador.
   else if (plan.call !== 'none') refreshCounts()
 }
@@ -752,13 +760,13 @@ async function reloadSidebarAndItems() {
  * el peor decía "Delete failed" con la carpeta y sus feeds ya borrados (#166).
  */
 function reportChange<T>(outcome: ChangeOutcome<T>, text: ChangeText) {
-  const message = changeMessage(outcome, text)
-  if (message) error.value = message
+  const message = changeNotice(outcome, text)
+  if (message) notice.value = message
 }
 
 async function refreshNow() {
   refreshing.value = true
-  error.value = ''
+  notice.value = null
   const outcome = await applyChange(() => api.refresh(), reloadSidebarAndItems)
   reportChange(outcome, {
     failed: (e) => $gettext('Refresh failed: ') + apiErrorDetail(e),
@@ -854,14 +862,18 @@ async function afterSubscribe() {
   try {
     await reloadSidebarAndItems()
   } catch (e) {
-    error.value = $gettext('Subscribed, but the feed list could not be refreshed: ') + apiErrorDetail(e)
+    // El feed YA existe: lo que falló es la recarga, así que no es un fallo
+    // del alta (#164).
+    notice.value = warning(
+      $gettext('Subscribed, but the feed list could not be refreshed: ') + apiErrorDetail(e)
+    )
   }
 }
 
 /** Dónde se escribe un error de alta para que se pueda leer. */
 function reportSubscribeError(message: string) {
   if (errorTarget(addFeedOpen.value) === 'dialog') addFeedError.value = message
-  else error.value = message
+  else notice.value = failure(message)
 }
 
 async function subscribeFeed() {
@@ -1089,7 +1101,7 @@ function openCredentials(entry: NavEntry) {
 async function saveCredentials() {
   const request = credentialsRequest({ username: credUser.value, password: credPass.value })
   if (request.kind === 'invalid') {
-    error.value = $gettext('Username is required to set credentials')
+    notice.value = failure($gettext('Username is required to set credentials'))
     return
   }
   credSaving.value = true
@@ -1144,7 +1156,7 @@ async function toggleShare() {
       await api.unshareItem(item.id)
       sharedUrl.value = ''
     } catch (e) {
-      error.value = $gettext('Could not stop sharing: ') + apiErrorDetail(e)
+      notice.value = failure($gettext('Could not stop sharing: ') + apiErrorDetail(e))
     }
     return
   }
@@ -1161,13 +1173,12 @@ async function toggleShare() {
     // Sin portapapeles el enlace va en el propio aviso: no se enseña en ningún
     // otro sitio, así que decir "copiado" dejaba el artículo público y su
     // dirección fuera del alcance del usuario (#140).
-    const notice = shareNotice({ url, copied })
-    error.value =
-      notice.kind === 'copied'
-        ? $gettext('Share link copied')
-        : $gettext('Share link: ') + notice.url
+    notice.value = shareMessage(shareOutcome({ url, copied }), {
+      copied: () => $gettext('Share link copied'),
+      manual: (link) => $gettext('Share link: ') + link
+    })
   } catch (e) {
-    error.value = $gettext('Could not share article: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not share article: ') + apiErrorDetail(e))
   }
 }
 
@@ -1225,7 +1236,7 @@ async function openFilter(entry: NavEntry) {
   // configuración actual hacía que Guardar borrase la de verdad (#145).
   const loaded = await loadDialog(() => api.getFilter(f.id), filterForm_)
   if (loaded.kind === 'failed') {
-    error.value = $gettext('Could not load filter: ') + apiErrorDetail(loaded.error)
+    notice.value = failure($gettext('Could not load filter: ') + apiErrorDetail(loaded.error))
     return
   }
   filterFeedId.value = f.id
@@ -1249,7 +1260,7 @@ async function saveFilter() {
     })
     closeFilter()
   } catch (e) {
-    error.value = $gettext('Could not save filter: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not save filter: ') + apiErrorDetail(e))
   } finally {
     filterSaving.value = false
   }
@@ -1262,7 +1273,7 @@ async function clearFilter() {
     await api.deleteFilter(filterFeedId.value)
     closeFilter()
   } catch (e) {
-    error.value = $gettext('Could not clear filter: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not clear filter: ') + apiErrorDetail(e))
   } finally {
     filterSaving.value = false
   }
@@ -1283,7 +1294,7 @@ async function openRules(entry: NavEntry) {
   if (!f) return
   const loaded = await loadDialog(() => api.getFeedRules(f.id), rulesForm_)
   if (loaded.kind === 'failed') {
-    error.value = $gettext('Could not load rules: ') + apiErrorDetail(loaded.error)
+    notice.value = failure($gettext('Could not load rules: ') + apiErrorDetail(loaded.error))
     return
   }
   rulesFeedId.value = f.id
@@ -1298,7 +1309,7 @@ async function openGlobalRules() {
     (r) => rulesForm_({ rules: r })
   )
   if (loaded.kind === 'failed') {
-    error.value = $gettext('Could not load rules: ') + apiErrorDetail(loaded.error)
+    notice.value = failure($gettext('Could not load rules: ') + apiErrorDetail(loaded.error))
     return
   }
   rulesFeedId.value = null
@@ -1315,7 +1326,7 @@ async function saveRules() {
     else await api.updateMyRules(payload)
     rulesOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save rules: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not save rules: ') + apiErrorDetail(e))
   } finally {
     rulesSaving.value = false
   }
@@ -1328,7 +1339,7 @@ async function clearRules() {
     else await api.updateMyRules({ block: '', keep: '' })
     rulesOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not clear rules: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not clear rules: ') + apiErrorDetail(e))
   } finally {
     rulesSaving.value = false
   }
@@ -1346,7 +1357,7 @@ async function openAutoRead() {
   // distinguía en pantalla (#159).
   const loaded = await loadDialog(() => api.autoRead(), (res) => res.rules)
   if (loaded.kind === 'failed') {
-    error.value = $gettext('Could not load auto-read rules: ') + apiErrorDetail(loaded.error)
+    notice.value = failure($gettext('Could not load auto-read rules: ') + apiErrorDetail(loaded.error))
     return
   }
   autoReadPattern.value = ''
@@ -1367,7 +1378,7 @@ async function addAutoReadRule() {
     autoReadPattern.value = ''
     autoReadRules.value = autoReadWithRule(autoReadRules.value, rule)
   } catch (e) {
-    error.value = $gettext('Could not add auto-read rule: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not add auto-read rule: ') + apiErrorDetail(e))
   } finally {
     autoReadSaving.value = false
   }
@@ -1378,7 +1389,7 @@ async function removeAutoRead(rule: AutoReadRule) {
     await api.deleteAutoRead(rule.id)
     autoReadRules.value = autoReadRules.value.filter((x) => x.id !== rule.id)
   } catch (e) {
-    error.value = $gettext('Could not delete rule: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not delete rule: ') + apiErrorDetail(e))
   }
 }
 
@@ -1394,7 +1405,7 @@ async function openScraper(entry: NavEntry) {
   if (!f) return
   const loaded = await loadDialog(() => api.getFeedScraper(f.id), scraperForm_)
   if (loaded.kind === 'failed') {
-    error.value = $gettext('Could not load scraper: ') + apiErrorDetail(loaded.error)
+    notice.value = failure($gettext('Could not load scraper: ') + apiErrorDetail(loaded.error))
     return
   }
   scraperFeedId.value = f.id
@@ -1409,7 +1420,7 @@ async function saveScraper() {
     await api.setFeedScraper(scraperFeedId.value, scraperForm.value.trim())
     scraperOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save scraper: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not save scraper: ') + apiErrorDetail(e))
   } finally {
     scraperSaving.value = false
   }
@@ -1422,7 +1433,7 @@ async function openRetention(entry: NavEntry) {  openMenu.value = ''
   // global\" (90 días por defecto), así que guardarlo por error BORRA artículos.
   const loaded = await loadDialog(() => api.getRetention(f.id), (res) => res.retentionDays ?? 0)
   if (loaded.kind === 'failed') {
-    error.value = $gettext('Could not load retention: ') + apiErrorDetail(loaded.error)
+    notice.value = failure($gettext('Could not load retention: ') + apiErrorDetail(loaded.error))
     return
   }
   retentionFeedId.value = f.id
@@ -1438,7 +1449,7 @@ async function saveRetention() {
     await api.setRetention(retentionFeedId.value, days)
     retentionOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save retention: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not save retention: ') + apiErrorDetail(e))
   } finally {
     retentionSaving.value = false
   }
@@ -1452,7 +1463,7 @@ async function openSettings() {
   // podía tocar antes de estar relleno y la respuesta pisaba lo elegido.
   const loaded = await loadDialog(() => api.mySettings(), settingsForm_)
   if (loaded.kind === 'failed') {
-    error.value = $gettext('Could not load settings: ') + apiErrorDetail(loaded.error)
+    notice.value = failure($gettext('Could not load settings: ') + apiErrorDetail(loaded.error))
     return
   }
   settingsForm.value = loaded.form
@@ -1466,7 +1477,7 @@ async function saveSettings() {
     applyThemeSettings(updated)
     settingsOpen.value = false
   } catch (e) {
-    error.value = $gettext('Could not save settings: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Could not save settings: ') + apiErrorDetail(e))
   } finally {
     settingsSaving.value = false
   }
@@ -1480,10 +1491,11 @@ async function exportOpml() {
       // Un cuerpo vacío se descargaba igual, y una página de sesión caducada
       // devuelta con 200 se guardaba con extensión .opml: las dos se descubren
       // meses después, al querer restaurar (#153).
-      error.value =
+      notice.value = failure(
         plan.kind === 'empty'
           ? $gettext('Export failed: the server returned nothing')
           : $gettext('Export failed: the server did not return an OPML file')
+      )
       return
     }
     const url = URL.createObjectURL(new Blob([plan.text], { type: 'text/x-opml' }))
@@ -1492,9 +1504,9 @@ async function exportOpml() {
     a.download = plan.filename
     a.click()
     URL.revokeObjectURL(url)
-    error.value = ''
+    notice.value = null
   } catch (e) {
-    error.value = $gettext('Export failed: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Export failed: ') + apiErrorDetail(e))
   }
 }
 
@@ -1503,7 +1515,7 @@ async function importOpml(file: File) {
   try {
     res = await api.importOpml(file)
   } catch (e) {
-    error.value = $gettext('Import failed: ') + apiErrorDetail(e)
+    notice.value = failure($gettext('Import failed: ') + apiErrorDetail(e))
     return
   }
 
@@ -1512,14 +1524,18 @@ async function importOpml(file: File) {
   // porque loadSidebar iba dentro del mismo try y es el único sitio de la vista
   // sin try propio, así que un 503 en /feeds decía "no se pudo importar" con los
   // feeds ya creados y la barra lateral sin enseñarlos (#153).
-  const done = importMessage(importOutcome(res.data), { t: $gettext, n: $ngettext })
+  const done = importNotice(importOutcome(res.data), { t: $gettext, n: $ngettext })
 
   try {
     await loadSidebar()
     await loadItems()
-    error.value = done
+    notice.value = done
   } catch (e) {
-    error.value = done + '. ' + $gettext('Could not refresh the view: ') + apiErrorDetail(e)
+    // Las suscripciones ya existen: el tono no puede ser el de un fallo, pero
+    // tampoco el de un éxito limpio.
+    notice.value = warning(
+      done.text + '. ' + $gettext('Could not refresh the view: ') + apiErrorDetail(e)
+    )
   }
 }
 
@@ -1536,7 +1552,7 @@ onMounted(async () => {
   const settings = await runStep(loadSettings)
   const sidebar = await runStep(loadSidebar)
   await loadItems()
-  const message = startupMessage(
+  const message = startupNotice(
     { settings, sidebar },
     {
       sidebar: (e) => $gettext('Could not load folders/feeds: ') + apiErrorDetail(e),
@@ -1546,7 +1562,7 @@ onMounted(async () => {
   )
   // Si la lista ya ha dicho que algo falla, eso sitúa igual al usuario y su
   // mensaje no se pisa.
-  if (message && !error.value) error.value = message
+  if (message && !notice.value) notice.value = message
 })
 
 onUnmounted(() => {
@@ -1567,6 +1583,7 @@ main {
   --news-input-border: #94a3b8;
   --news-primary: #2563eb;
   --news-warning: #d97706;
+  --news-success: #15803d;
   --news-error: #b91c1c;
   --news-muted: rgba(0, 0, 0, 0.35);
   --news-active-bg: rgba(0, 100, 200, 0.12);
@@ -1594,6 +1611,7 @@ main.news-theme-dark {
   --news-input-border: #64748b;
   --news-primary: #60a5fa;
   --news-warning: #f59e0b;
+  --news-success: #4ade80;
   --news-error: #f87171;
   --news-muted: rgba(255, 255, 255, 0.4);
   --news-active-bg: rgba(96, 165, 250, 0.18);

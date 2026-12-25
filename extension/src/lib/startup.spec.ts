@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { runStep, startupMessage } from './startup'
+import { runStep, startupNotice } from './startup'
 
 const text = {
   sidebar: (e: unknown) => 'Could not load folders/feeds: ' + (e as Error).message,
@@ -38,29 +38,25 @@ describe('runStep', () => {
   })
 })
 
-describe('startupMessage', () => {
+describe('startupNotice', () => {
   it('says nothing when everything loaded', () => {
-    expect(startupMessage({ settings: ok, sidebar: ok }, text)).toBe('')
+    expect(startupNotice({ settings: ok, sidebar: ok }, text)).toBeNull()
   })
 
   it('says the sidebar failed, because an empty one looks like a new account', () => {
-    expect(startupMessage({ settings: ok, sidebar: failed('HTTP 503') }, text)).toBe(
-      'Could not load folders/feeds: HTTP 503'
-    )
+    expect(startupNotice({ settings: ok, sidebar: failed('HTTP 503') }, text)?.text).toBe('Could not load folders/feeds: HTTP 503')
   })
 
   it('says the settings failed, because the screen is not the configured one', () => {
-    expect(startupMessage({ settings: failed('HTTP 503'), sidebar: ok }, text)).toBe(
-      'Could not load your settings: HTTP 503'
-    )
+    expect(startupNotice({ settings: failed('HTTP 503'), sidebar: ok }, text)?.text).toBe('Could not load your settings: HTTP 503')
   })
 
   it('says one thing when both failed, not two', () => {
     // Starting with no network would otherwise stack three ways of saying the
     // same thing.
-    const message = startupMessage({ settings: failed('a'), sidebar: failed('b') }, text)
-    expect(message).toBe('Could not load folders/feeds: b')
-    expect(message).not.toContain('settings')
+    const message = startupNotice({ settings: failed('a'), sidebar: failed('b') }, text)
+    expect(message?.text).toBe('Could not load folders/feeds: b')
+    expect(message?.text).not.toContain('settings')
   })
 
   it('prefers the sidebar over the settings', () => {
@@ -77,16 +73,32 @@ describe('startupMessage', () => {
         return 'b'
       }
     }
-    startupMessage({ settings: failed('x'), sidebar: failed('y') }, spy)
+    startupNotice({ settings: failed('x'), sidebar: failed('y') }, spy)
     expect(seen).toEqual(['sidebar'])
   })
 
   it('gives each wording its own error', () => {
-    expect(startupMessage({ settings: failed('from settings'), sidebar: ok }, text)).toContain(
+    expect(startupNotice({ settings: failed('from settings'), sidebar: ok }, text)?.text).toContain(
       'from settings'
     )
-    expect(startupMessage({ settings: ok, sidebar: failed('from feeds') }, text)).toContain(
+    expect(startupNotice({ settings: ok, sidebar: failed('from feeds') }, text)?.text).toContain(
       'from feeds'
     )
+  })
+})
+
+describe('the tone of an incomplete startup', () => {
+  it('calls a missing sidebar an error', () => {
+    expect(startupNotice({ settings: ok, sidebar: failed('HTTP 503') }, text)?.tone).toBe('error')
+  })
+
+  it('calls missing settings a warning: the app works, it just looks wrong', () => {
+    expect(startupNotice({ settings: failed('HTTP 503'), sidebar: ok }, text)?.tone).toBe('warning')
+  })
+
+  it('does not give the two the same tone', () => {
+    const sidebar = startupNotice({ settings: ok, sidebar: failed('x') }, text)
+    const settings = startupNotice({ settings: failed('x'), sidebar: ok }, text)
+    expect(sidebar?.tone).not.toBe(settings?.tone)
   })
 })

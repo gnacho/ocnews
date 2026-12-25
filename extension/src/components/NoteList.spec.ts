@@ -13,6 +13,7 @@ vi.mock('vue3-gettext', async (importOriginal) => ({
 
 import NoteList from './NoteList.vue'
 import type { Feed, Item } from '../api'
+import { failure, success, warning } from '../lib/notice'
 
 function makeItem(overrides: Partial<Item> = {}): Item {
   return {
@@ -61,7 +62,7 @@ function mountList(props: Record<string, unknown> = {}) {
       items: [makeItem()],
       feeds,
       loading: false,
-      error: '',
+      notice: null,
       title: 'Todas',
       unreadCount: 1,
       searchActive: false,
@@ -136,11 +137,45 @@ describe('NoteList', () => {
     expect(loading.text()).toContain('Loading…')
     expect(loading.find('[data-testid="note-row"]').exists()).toBe(false)
 
-    const failed = mountList({ error: 'Sin red', items: [] })
+    const failed = mountList({ notice: failure('Sin red'), items: [] })
     expect(failed.text()).toContain('Sin red')
     expect(failed.text()).toContain('No articles')
 
     expect(mountList({ items: [] }).text()).toContain('No articles')
+  })
+
+  it('paints the banner in the colour of its tone', () => {
+    // The banner has no icon and no heading, so the colour is the only signal
+    // that something went wrong - and every message used to be red, including
+    // "Share link copied" (#174).
+    const colour = (notice: ReturnType<typeof failure>) =>
+      mountList({ notice, items: [] }).find('[data-testid="notice"]').attributes('style') ?? ''
+
+    expect(colour(failure('Could not load items'))).toContain('var(--news-error)')
+    expect(colour(warning('Marked as read, but the list is stale'))).toContain('var(--news-warning)')
+    expect(colour(success('Share link copied'))).toContain('var(--news-success)')
+  })
+
+  it('does not paint a success in the error colour', () => {
+    const ok = mountList({ notice: success('Share link copied'), items: [] })
+    const banner = ok.find('[data-testid="notice"]')
+    expect(banner.attributes('style')).not.toContain('var(--news-error)')
+    expect(banner.attributes('data-tone')).toBe('success')
+    expect(banner.text()).toBe('Share link copied')
+  })
+
+  it('shows no banner at all when there is nothing to say', () => {
+    expect(mountList({ notice: null, items: [] }).find('[data-testid="notice"]').exists()).toBe(
+      false
+    )
+  })
+
+  it('shows no banner for a notice with no text, whatever its tone', () => {
+    // An object is always truthy, so a plain v-if would paint an empty bar
+    // where the old empty string painted nothing.
+    expect(
+      mountList({ notice: success(''), items: [] }).find('[data-testid="notice"]').exists()
+    ).toBe(false)
   })
 
   it('emits the search actions and keeps the query in sync', async () => {
@@ -190,7 +225,7 @@ describe('NoteList', () => {
         items: [makeItem()],
         feeds,
         loading: false,
-        error: '',
+        notice: null,
         title: 'Todas',
         unreadCount: 1,
         searchActive: false,

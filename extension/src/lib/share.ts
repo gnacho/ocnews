@@ -1,3 +1,6 @@
+import type { Notice } from './notice'
+import { success, warning } from './notice'
+
 // Compartir un artículo crea una URL pública. El botón es el mismo para crear y
 // para revocar, y el aviso decía siempre "enlace copiado" aunque el portapapeles
 // hubiera fallado - y el enlace no se enseña en ninguna parte, así que el
@@ -37,7 +40,7 @@ export function shareUrl(origin: string, path: string): string {
   return origin.replace(/\/+$/, '') + (path.startsWith('/') ? path : `/${path}`)
 }
 
-export type ShareNotice =
+export type ShareOutcome =
   /** Está en el portapapeles. */
   | { kind: 'copied' }
   /** No se pudo copiar: el aviso lleva el enlace para que se pueda seleccionar. */
@@ -49,6 +52,22 @@ export type ShareNotice =
  * Decir "copiado" sin haber copiado deja el artículo público y el enlace fuera
  * de su alcance, porque la interfaz no lo enseña en ningún otro sitio.
  */
-export function shareNotice(input: { url: string; copied: boolean }): ShareNotice {
+export function shareOutcome(input: { url: string; copied: boolean }): ShareOutcome {
   return input.copied ? { kind: 'copied' } : { kind: 'manual', url: input.url }
+}
+
+/**
+ * Qué se le dice al usuario después de compartir, con su tono.
+ *
+ * Compartir es un interruptor, y "Share link copied" se pintaba en el color de
+ * error: quien lo leía como un fallo y volvía a pulsar descompartía el enlace
+ * que acababa de pegar en algún sitio (#174). Sin portapapeles el enlace va en
+ * el propio aviso, que es un éxito con una pega, no un éxito a secas.
+ */
+export function shareMessage(
+  outcome: ShareOutcome,
+  tr: { copied: () => string; manual: (url: string) => string }
+): Notice {
+  if (outcome.kind === 'copied') return success(tr.copied())
+  return warning(tr.manual(outcome.url))
 }

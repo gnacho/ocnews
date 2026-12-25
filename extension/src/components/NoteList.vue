@@ -77,10 +77,12 @@
     </header>
 
     <p
-      v-if="error"
-      style="padding: 8px 16px; color: var(--news-error); font-size: 13px; border-bottom: 1px solid var(--news-border-light); margin: 0"
+      v-if="shownNotice"
+      data-testid="notice"
+      :data-tone="shownNotice.tone"
+      :style="`padding: 8px 16px; color: var(${toneVariable(shownNotice.tone)}); font-size: 13px; border-bottom: 1px solid var(--news-border-light); margin: 0`"
     >
-      {{ error }}
+      {{ shownNotice.text }}
     </p>
     <p v-if="loading" style="padding: 32px 16px; opacity: 0.6; font-size: 13px">{{ $gettext('Loading…') }}</p>
     <p v-else-if="items.length === 0" style="padding: 32px 16px; opacity: 0.6; font-size: 13px">
@@ -156,18 +158,21 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { BookmarkPlus, CheckCheck, Copy, Mail, MailOpen, Search, Star, X } from 'lucide-vue-next'
 import { useGettext } from 'vue3-gettext'
 
 import type { Feed, Item, ReadState } from '../api'
 import { clusterTooltip, feedIcon, feedTitle, itemSnippet, relativeLabel } from '../lib/format'
+import type { Notice } from '../lib/notice'
+import { shown, toneVariable } from '../lib/notice'
 
 const props = defineProps<{
   items: Item[]
   feeds: Feed[]
   loading: boolean
-  error: string
+  /** Lo que haya que decir, con su tono. `null` cuando no hay nada. */
+  notice: Notice | null
   title: string
   unreadCount: number
   searchActive: boolean
@@ -177,6 +182,10 @@ const props = defineProps<{
   appending: boolean
   width: number
 }>()
+
+// `v-if` sobre el objeto sería siempre cierto y pintaría una barra vacía donde
+// antes la cadena vacía no pintaba nada (#174).
+const shownNotice = computed(() => shown(props.notice))
 
 // Three states, not a boolean: "all" is not a read view, because unread items
 // fill the first page of a busy account and the read ones never show up in it.

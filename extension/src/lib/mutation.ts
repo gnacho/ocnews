@@ -1,3 +1,6 @@
+import type { Notice } from './notice'
+import { failure, warning } from './notice'
+
 // Casi toda acción de la vista son dos cosas seguidas: cambiar algo en el
 // servidor y volver a leer lo que ahora hay. Estaban escritas dentro del mismo
 // `try`, así que un fallo de la segunda se reportaba como fallo de la primera:
@@ -62,9 +65,16 @@ export interface ChangeText {
   stale: (e: unknown) => string
 }
 
-/** Qué se le dice al usuario, cadena vacía si no hay nada que decir. */
-export function changeMessage<T>(outcome: ChangeOutcome<T>, text: ChangeText): string {
-  if (outcome.kind === 'done') return ''
-  if (outcome.kind === 'failed') return text.failed(outcome.error)
-  return text.stale(outcome.error)
+/**
+ * Qué se le dice al usuario, `null` si no hay nada que decir.
+ *
+ * El tono sale de la misma distinción: un cambio que no se hizo es un error, y
+ * uno que SÍ se hizo con la pantalla atrasada es un aviso. Separarlos fue el
+ * objeto de #166 y luego los dos salían del mismo color rojo, que es
+ * exactamente lo que llevaba a repetir la acción (#174).
+ */
+export function changeNotice<T>(outcome: ChangeOutcome<T>, text: ChangeText): Notice | null {
+  if (outcome.kind === 'done') return null
+  if (outcome.kind === 'failed') return failure(text.failed(outcome.error))
+  return warning(text.stale(outcome.error))
 }
