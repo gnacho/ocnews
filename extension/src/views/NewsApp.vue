@@ -261,6 +261,7 @@ import { credentialsRequest } from '../lib/credentials'
 import { markReadItems, markReadRequest } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
+import { runStep, startupMessage } from '../lib/startup'
 import {
   applyChange,
   changeMessage,
@@ -386,15 +387,14 @@ const {
 // Icono de la pestaña mientras la app está abierta, devuelto al salir (#120).
 useAppFavicon()
 
+// Ya no se traga su fallo: quien la llama decide qué decir. Tragárselo dejaba
+// el tema claro a quien tiene guardado el oscuro sin una palabra, y el catch
+// del arranque no podía ni enterarse (#170).
 async function loadSettings() {
-  try {
-    const s = await api.mySettings()
-    applyThemeSettings(s)
-    // ancho de lista persistido en el backend (tras cualquier refresco)
-    applyRemoteListWidth(s.readerListWidth)
-  } catch {
-    /* defaults */
-  }
+  const s = await api.mySettings()
+  applyThemeSettings(s)
+  // ancho de lista persistido en el backend (tras cualquier refresco)
+  applyRemoteListWidth(s.readerListWidth)
 }
 
 function doSearch() {
@@ -1517,13 +1517,24 @@ watch(oldestFirst, () => loadItems())
 watch(() => route.value.fullPath, () => (detail.value = null))
 
 onMounted(async () => {
-  try {
-    await loadSettings()
-    await loadSidebar()
-  } catch (e) {
-    error.value = $gettext('Could not load folders/feeds: ') + apiErrorDetail(e)
-  }
+  // Nada se reporta hasta el final: loadItems empieza vaciando el banner, así
+  // que el aviso del arranque se borraba en la misma microtarea y NUNCA
+  // llegaba a pintarse (#170). Y el fallo de un paso no corta los siguientes:
+  // sin ajustes se pueden leer artículos.
+  const settings = await runStep(loadSettings)
+  const sidebar = await runStep(loadSidebar)
   await loadItems()
+  const message = startupMessage(
+    { settings, sidebar },
+    {
+      sidebar: (e) => $gettext('Could not load folders/feeds: ') + apiErrorDetail(e),
+      settings: (e) =>
+        $gettext('Could not load your settings, showing the defaults: ') + apiErrorDetail(e)
+    }
+  )
+  // Si la lista ya ha dicho que algo falla, eso sitúa igual al usuario y su
+  // mensaje no se pisa.
+  if (message && !error.value) error.value = message
 })
 
 onUnmounted(() => {

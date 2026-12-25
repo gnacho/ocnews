@@ -50,6 +50,7 @@
     "Could not load scraper: ": "No se pudo cargar el scraper: ",
     "Could not load settings: ": "No se pudieron cargar los ajustes: ",
     "Could not load the full article: ": "No se pudo cargar el artículo completo: ",
+    "Could not load your settings, showing the defaults: ": "No se pudieron cargar tus ajustes, se muestran los valores por defecto: ",
     "Could not mark as read: ": "No se pudo marcar como leído: ",
     "Could not refresh the view: ": "No se pudo actualizar la vista: ",
     "Could not remove credentials": "No se pudieron borrar las credenciales",
