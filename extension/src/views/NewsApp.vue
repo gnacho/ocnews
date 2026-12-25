@@ -249,6 +249,13 @@ import {
   unreadPlan,
   type OptimisticPlan
 } from '../lib/itemMutation'
+import {
+  filterForm as filterForm_,
+  loadDialog,
+  retentionDays,
+  rulesForm as rulesForm_,
+  scraperForm as scraperForm_
+} from '../lib/feedDialog'
 import { markReadRequest } from '../lib/markRead'
 import { selectRequest } from '../lib/navigate'
 import { shareAction, shareNotice, shareUrl } from '../lib/share'
@@ -1022,18 +1029,15 @@ async function openFilter(entry: NavEntry) {
   openMenu.value = ''
   const f = entryFeed(entry)
   if (!f) return
-  filterFeedId.value = f.id
-  filterForm.value = { titleKeywords: '', bodyKeywords: '', urlKeywords: '' }
-  try {
-    const res = await api.getFilter(f.id)
-    filterForm.value = {
-      titleKeywords: res.filter.titleKeywords ?? '',
-      bodyKeywords: res.filter.bodyKeywords ?? '',
-      urlKeywords: res.filter.urlKeywords ?? ''
-    }
-  } catch {
-    /* sin filtro previo: campos vacíos */
+  // Si la carga falla no se abre: enseñar los campos vacíos como si fueran la
+  // configuración actual hacía que Guardar borrase la de verdad (#145).
+  const loaded = await loadDialog(() => api.getFilter(f.id), filterForm_)
+  if (loaded.kind === 'failed') {
+    error.value = $gettext('Could not load filter: ') + apiErrorDetail(loaded.error)
+    return
   }
+  filterFeedId.value = f.id
+  filterForm.value = loaded.form
   filterOpen.value = true
 }
 
@@ -1085,28 +1089,29 @@ async function openRules(entry: NavEntry) {
   openMenu.value = ''
   const f = entryFeed(entry)
   if (!f) return
+  const loaded = await loadDialog(() => api.getFeedRules(f.id), rulesForm_)
+  if (loaded.kind === 'failed') {
+    error.value = $gettext('Could not load rules: ') + apiErrorDetail(loaded.error)
+    return
+  }
   rulesFeedId.value = f.id
   rulesTitle.value = $gettext('Rules for this feed')
-  rulesForm.value = { block: '', keep: '' }
-  try {
-    const res = await api.getFeedRules(f.id)
-    rulesForm.value = { block: res.rules.block ?? '', keep: res.rules.keep ?? '' }
-  } catch {
-    /* sin reglas previas */
-  }
+  rulesForm.value = loaded.form
   rulesOpen.value = true
 }
 
 async function openGlobalRules() {
+  const loaded = await loadDialog(
+    () => api.myRules(),
+    (r) => rulesForm_({ rules: r })
+  )
+  if (loaded.kind === 'failed') {
+    error.value = $gettext('Could not load rules: ') + apiErrorDetail(loaded.error)
+    return
+  }
   rulesFeedId.value = null
   rulesTitle.value = $gettext('Global rules')
-  rulesForm.value = { block: '', keep: '' }
-  try {
-    const r = await api.myRules()
-    rulesForm.value = { block: r.block ?? '', keep: r.keep ?? '' }
-  } catch {
-    /* sin reglas previas */
-  }
+  rulesForm.value = loaded.form
   rulesOpen.value = true
 }
 
@@ -1191,14 +1196,13 @@ async function openScraper(entry: NavEntry) {
   openMenu.value = ''
   const f = entryFeed(entry)
   if (!f) return
-  scraperFeedId.value = f.id
-  scraperForm.value = ''
-  try {
-    const res = await api.getFeedScraper(f.id)
-    scraperForm.value = res.scraperSelector ?? ''
-  } catch {
-    /* sin selector previo */
+  const loaded = await loadDialog(() => api.getFeedScraper(f.id), scraperForm_)
+  if (loaded.kind === 'failed') {
+    error.value = $gettext('Could not load scraper: ') + apiErrorDetail(loaded.error)
+    return
   }
+  scraperFeedId.value = f.id
+  scraperForm.value = loaded.form
   scraperOpen.value = true
 }
 
@@ -1218,14 +1222,15 @@ async function saveScraper() {
 async function openRetention(entry: NavEntry) {  openMenu.value = ''
   const f = entryFeed(entry)
   if (!f) return
-  retentionFeedId.value = f.id
-  retentionForm.value = 0
-  try {
-    const res = await api.getRetention(f.id)
-    retentionForm.value = res.retentionDays ?? 0
-  } catch {
-    /* usar 0 */
+  // La retención es la peor de las cinco: 0 no es \"sin retención\", es \"usa la
+  // global\" (90 días por defecto), así que guardarlo por error BORRA artículos.
+  const loaded = await loadDialog(() => api.getRetention(f.id), (res) => res.retentionDays ?? 0)
+  if (loaded.kind === 'failed') {
+    error.value = $gettext('Could not load retention: ') + apiErrorDetail(loaded.error)
+    return
   }
+  retentionFeedId.value = f.id
+  retentionForm.value = loaded.form
   retentionOpen.value = true
 }
 
@@ -1233,7 +1238,7 @@ async function saveRetention() {
   if (retentionFeedId.value == null) return
   retentionSaving.value = true
   try {
-    const days = Math.max(0, Math.min(3650, retentionForm.value || 0))
+    const days = retentionDays(retentionForm.value)
     await api.setRetention(retentionFeedId.value, days)
     retentionOpen.value = false
   } catch (e) {
