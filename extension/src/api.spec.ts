@@ -13,7 +13,7 @@ vi.mock('@opencloud-eu/web-pkg', () => ({
   useClientService: () => ({ httpAuthenticated })
 }))
 
-import { useNewsApi } from './api'
+import { assertJson, useNewsApi } from './api'
 
 const BASE = '/index.php/apps/news/api/v1-3'
 
@@ -25,12 +25,16 @@ function queryOf(url: string) {
   return Object.fromEntries(new URL(url, 'http://host').searchParams.entries())
 }
 
+// The stub used to carry no headers at all, which is exactly why a response
+// that was not JSON could sail through unnoticed.
+const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
+
 beforeEach(() => {
   vi.clearAllMocks()
-  httpAuthenticated.get.mockResolvedValue({ data: {} })
-  httpAuthenticated.post.mockResolvedValue({ data: {} })
-  httpAuthenticated.put.mockResolvedValue({ data: {} })
-  httpAuthenticated.delete.mockResolvedValue({ data: {} })
+  httpAuthenticated.get.mockResolvedValue({ data: {}, headers: JSON_HEADERS })
+  httpAuthenticated.post.mockResolvedValue({ data: {}, headers: JSON_HEADERS })
+  httpAuthenticated.put.mockResolvedValue({ data: {}, headers: JSON_HEADERS })
+  httpAuthenticated.delete.mockResolvedValue({ data: {}, headers: JSON_HEADERS })
 })
 
 describe('every call goes through the news API prefix', () => {
@@ -105,7 +109,7 @@ describe('items()', () => {
 
   it('returns the body it received', async () => {
     const api = useNewsApi()
-    httpAuthenticated.get.mockResolvedValue({ data: { items: [{ id: 1 }] } })
+    httpAuthenticated.get.mockResolvedValue({ data: { items: [{ id: 1 }] }, headers: JSON_HEADERS })
     await expect(api.items({ kind: 'all' }, {})).resolves.toEqual({ items: [{ id: 1 }] })
   })
 })
@@ -215,5 +219,55 @@ describe('read state', () => {
     await api.savedSearchItems(7, { readState: 'read' })
     expect(lastGetUrl()).toContain(`${BASE}/searches/7/items`)
     expect(queryOf(lastGetUrl())).toMatchObject({ readState: 'read', getRead: 'true' })
+  })
+})
+
+describe('a request that is not proxied is reported, not swallowed', () => {
+  // The web UI answers 200 with its own index.html when the API route has no
+  // location block. axios hands that back as a string rather than failing.
+  const HTML = '<!DOCTYPE html><html><body>OpenCloud</body></html>'
+  const HTML_HEADERS = { 'content-type': 'text/html; charset=utf-8' }
+
+  it('names the route and the proxy when a read is misrouted', async () => {
+    httpAuthenticated.get.mockResolvedValue({ data: HTML, headers: HTML_HEADERS })
+    const api = useNewsApi()
+
+    await expect(api.folders()).rejects.toThrow(/not proxied/)
+    await expect(api.folders()).rejects.toThrow(`${BASE}/folders`)
+    await expect(api.folders()).rejects.toThrow(/text\/html/)
+  })
+
+  it('does not let a misrouted write look like a success', async () => {
+    httpAuthenticated.post.mockResolvedValue({ data: HTML, headers: HTML_HEADERS })
+    const api = useNewsApi()
+
+    await expect(api.markRead(7)).rejects.toThrow(/not proxied/)
+  })
+
+  it('accepts the empty body of a 204', () => {
+    // Deletions and "mark all read" answer 204 with no body and no content
+    // type: there is nothing to misread, so it must not be flagged.
+    expect(() => assertJson('/x', '', undefined)).not.toThrow()
+    expect(() => assertJson('/x', '', {})).not.toThrow()
+    expect(() => assertJson('/x', null, undefined)).not.toThrow()
+    expect(() => assertJson('/x', undefined, undefined)).not.toThrow()
+    expect(() => assertJson('/x', '   ', undefined)).not.toThrow()
+  })
+
+  it('accepts JSON however the headers are shaped', () => {
+    // A plain object in the tests, an AxiosHeaders instance at runtime.
+    expect(() => assertJson('/x', { ok: true }, JSON_HEADERS)).not.toThrow()
+    expect(() => assertJson('/x', { ok: true }, { 'Content-Type': 'application/json' })).not.toThrow()
+    expect(() =>
+      assertJson('/x', { ok: true }, { get: (n: string) => (n === 'content-type' ? 'application/json' : null) })
+    ).not.toThrow()
+  })
+
+  it('leaves the OPML export alone', async () => {
+    // It bypasses the JSON helpers on purpose, with responseType text.
+    httpAuthenticated.get.mockResolvedValue({ data: '<opml/>', headers: { 'content-type': 'text/x-opml' } })
+    const api = useNewsApi()
+
+    await expect(api.exportOpml()).resolves.toMatchObject({ data: '<opml/>' })
   })
 })

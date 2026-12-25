@@ -109,20 +109,48 @@ export interface AutoReadRule {
   titlePattern: string
 }
 
+// axios does not fail on a body it cannot parse: its default transform runs
+// JSON.parse inside a try/catch and hands back the raw text when that throws.
+// So a request that is not proxied to the service - the web UI answers 200 with
+// its own index.html - used to arrive here as a *string*, and every caller that
+// read a property off it got undefined, with no error anywhere. Measured in
+// gnacho/ocnews#112.
+function contentTypeOf(headers: unknown): string {
+  if (!headers) return ''
+  const h = headers as { get?: (name: string) => unknown; [key: string]: unknown }
+  if (typeof h.get === 'function') return String(h.get('content-type') ?? '')
+  return String(h['content-type'] ?? h['Content-Type'] ?? '')
+}
+
+export function assertJson(path: string, data: unknown, headers: unknown): void {
+  // Deletions and "mark all read" answer 204 with no body and no content type.
+  // There is nothing to misread there, so an empty body is fine.
+  const empty = data === null || data === undefined || (typeof data === 'string' && data.trim() === '')
+  if (empty) return
+  if (contentTypeOf(headers).includes('json')) return
+  throw new Error(
+    `${path} answered ${contentTypeOf(headers) || 'an untyped response'} instead of JSON: ` +
+      'the API route is not proxied to the service. The proxy block is missing (see deploy/README.md).'
+  )
+}
+
 export function useNewsApi() {
   const client = useClientService()
 
   async function get(path: string, params: Record<string, string> = {}): Promise<any> {
     const usp = new URLSearchParams(params)
     const qs = usp.toString()
-    const { data } = await client.httpAuthenticated.get(`${BASE}${path}${qs ? `?${qs}` : ''}`)
+    const url = `${BASE}${path}${qs ? `?${qs}` : ''}`
+    const { data, headers } = await client.httpAuthenticated.get(url)
+    assertJson(url, data, headers)
     // The client types the response body as unknown; the callers below carry
     // the shape of each endpoint, so the value crosses the boundary here.
     return data
   }
 
   async function post(path: string, body?: unknown) {
-    await client.httpAuthenticated.post(`${BASE}${path}`, body ?? {})
+    const { data, headers } = await client.httpAuthenticated.post(`${BASE}${path}`, body ?? {})
+    assertJson(`${BASE}${path}`, data, headers)
   }
 
   return {
