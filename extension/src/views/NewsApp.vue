@@ -255,6 +255,7 @@ import MoveFeedDialog from '../components/MoveFeedDialog.vue'
 import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
 import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState } from '../api'
 import { useListWidth } from '../composables/useListWidth'
+import { useKeyboardShortcuts, type GoTarget } from '../composables/useKeyboardShortcuts'
 
 const { $gettext } = useGettext()
 const router = useRouter()
@@ -658,103 +659,68 @@ function focusSearch() {
   noteListRef.value?.focusSearch()
 }
 
-// handler global de teclado (#34). No interfiere con inputs (salvo Esc para
-// cerrar diálogos) ni con la secuencia g+letra.
-let gKeyAt = 0
-function onKeydown(e: KeyboardEvent) {
-  const t = e.target as HTMLElement | null
-  const tag = t?.tagName ?? ''
-  const isTyping =
-    !!t && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable)
+// handler global de teclado (#34). Qué significa cada tecla se decide en
+// useKeyboardShortcuts, que es pura y está probada; aquí solo queda ejecutarlo.
+const GO_KIND: Record<GoTarget, NavEntry['kind']> = {
+  all: 'all',
+  starred: 'starred',
+  podcasts: 'podcasts'
+}
 
-  if (e.key === 'Escape') {
-    if (showShortcuts.value) showShortcuts.value = false
-    else if (filterOpen.value) filterOpen.value = false
-    else if (retentionOpen.value) retentionOpen.value = false
-    else if (settingsOpen.value) settingsOpen.value = false
-    else if (discoverPickerOpen.value) discoverPickerOpen.value = false
-    else if (addFeedOpen.value) addFeedOpen.value = false
-    else if (textPrompt.value) textPrompt.value = null
-    else if (moveOpen.value) moveOpen.value = false
-    else if (credOpen.value) credOpen.value = false
-    else if (openMenu.value) openMenu.value = ''
-    return
-  }
-  if (isTyping) return
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-
-  const key = e.key.toLowerCase()
-
-  if (gKeyAt && Date.now() - gKeyAt < 1500) {
-    gKeyAt = 0
-    const target =
-      key === 'u' ? navEntries.value.find((x) => x.kind === 'all') :
-      key === 'b' ? navEntries.value.find((x) => x.kind === 'starred') :
-      key === 'p' ? navEntries.value.find((x) => x.kind === 'podcasts') : undefined
-    if (target) {
-      e.preventDefault()
-      select(target)
-      return
+useKeyboardShortcuts(
+  () => ({
+    open: {
+      shortcuts: showShortcuts.value,
+      filter: filterOpen.value,
+      retention: retentionOpen.value,
+      settings: settingsOpen.value,
+      discoverPicker: discoverPickerOpen.value,
+      addFeed: addFeedOpen.value,
+      textPrompt: textPrompt.value != null,
+      move: moveOpen.value,
+      credentials: credOpen.value,
+      menu: openMenu.value !== ''
+    },
+    hasDetail: detail.value != null,
+    itemCount: items.value.length,
+    unreadCount: unreadCount.value,
+    goTargets: (['all', 'starred', 'podcasts'] as const).filter((t) =>
+      navEntries.value.some((x) => x.kind === GO_KIND[t])
+    )
+  }),
+  {
+    close: ({ dialog }) => {
+      if (dialog === 'shortcuts') showShortcuts.value = false
+      else if (dialog === 'filter') filterOpen.value = false
+      else if (dialog === 'retention') retentionOpen.value = false
+      else if (dialog === 'settings') settingsOpen.value = false
+      else if (dialog === 'discoverPicker') discoverPickerOpen.value = false
+      else if (dialog === 'addFeed') addFeedOpen.value = false
+      else if (dialog === 'textPrompt') textPrompt.value = null
+      else if (dialog === 'move') moveOpen.value = false
+      else if (dialog === 'credentials') credOpen.value = false
+      else if (dialog === 'menu') openMenu.value = ''
+    },
+    navigate: ({ delta }) => navList(delta),
+    go: ({ target }) => {
+      const entry = navEntries.value.find((x) => x.kind === GO_KIND[target])
+      if (entry) select(entry)
+    },
+    toggleUnread: () => {
+      if (detail.value) toggleUnread(detail.value)
+    },
+    toggleStarred: () => {
+      if (detail.value) toggleStar(detail.value)
+    },
+    openOriginal: () => openOriginal(),
+    markAllRead: () => markAllRead(),
+    refresh: () => refreshNow(),
+    focusSearch: () => focusSearch(),
+    toggleShortcuts: () => {
+      showShortcuts.value = !showShortcuts.value
     }
   }
-  if (key === 'g') {
-    gKeyAt = Date.now()
-    return
-  }
-
-  switch (key) {
-    case 'j':
-    case 'n':
-    case 'arrowdown':
-      e.preventDefault()
-      navList(1)
-      break
-    case 'k':
-    case 'p':
-    case 'arrowup':
-      e.preventDefault()
-      navList(-1)
-      break
-    case 'o':
-      if (detail.value == null && items.value.length > 0) {
-        e.preventDefault()
-        navList(1)
-      }
-      break
-    case 'enter':
-      // solo cuando el foco no está en un botón/enlace (activarían su click)
-      if (detail.value == null && items.value.length > 0 && tag !== 'BUTTON' && tag !== 'A') {
-        e.preventDefault()
-        navList(1)
-      }
-      break
-    case 'm':
-      if (detail.value) toggleUnread(detail.value)
-      break
-    case 'f':
-      if (detail.value) toggleStar(detail.value)
-      break
-    case 'v':
-      if (detail.value) {
-        e.preventDefault()
-        openOriginal()
-      }
-      break
-    case 'a':
-      if (unreadCount.value > 0) markAllRead()
-      break
-    case 'r':
-      refreshNow()
-      break
-    case '/':
-      e.preventDefault()
-      focusSearch()
-      break
-    case '?':
-      showShortcuts.value = !showShortcuts.value
-      break
-  }
-}
+)
 
 async function openItem(item: Item) {
   listIndex.value = items.value.findIndex((x) => x.id === item.id)
@@ -1469,7 +1435,6 @@ function restoreHostFavicon() {
 onMounted(async () => {
   applyNewsFavicon()
   mediaDark.addEventListener('change', onMediaChange)
-  window.addEventListener('keydown', onKeydown)
   try {
     await loadSettings()
     await loadSidebar()
@@ -1482,7 +1447,6 @@ onMounted(async () => {
 onUnmounted(() => {
   restoreHostFavicon()
   mediaDark.removeEventListener('change', onMediaChange)
-  window.removeEventListener('keydown', onKeydown)
   resizeEnd()
 })
 </script>
