@@ -264,7 +264,8 @@ import {
   scraperForm as scraperForm_
 } from '../lib/feedDialog'
 import { credentialsRequest } from '../lib/credentials'
-import { markReadItems, markReadRequest } from '../lib/markRead'
+import type { MarkReadTarget } from '../lib/markRead'
+import { markReadItems, markReadRequest, markReadTarget } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
 import type { Notice } from '../lib/notice'
@@ -803,7 +804,11 @@ async function loadMore() {
 }
 
 async function markAllRead() {
-  await markReadFor(selection.value)
+  // El botón vive en la cabecera de la lista, así que marca LO QUE HAY EN LA
+  // LISTA. Con una búsqueda activa eso no es la entrada seleccionada: mandaba
+  // el ámbito del servidor y en "todos los artículos" marcaba la cuenta entera
+  // con doce resultados en pantalla (#178).
+  await markReadFor(markReadTarget(selection.value, searchActive.value))
 }
 
 /**
@@ -812,7 +817,7 @@ async function markAllRead() {
  * llamada y SIN nada que recogiera el fallo: marcar y que no pasara nada
  * visible era indistinguible de marcar bien (#168).
  */
-async function markReadFor(target: Selection) {
+async function markReadFor(target: MarkReadTarget) {
   const outcome = await applyChange(
     async () => {
       // El ámbito depende de dónde estés: llamar siempre al de toda la cuenta
@@ -820,9 +825,10 @@ async function markReadFor(target: Selection) {
       // servidor, no el máximo de la lista en pantalla.
       //
       // currentNewest() va aquí dentro: si no se puede saber por dónde cortar,
-      // no se ha marcado nada, y eso sí es un fallo del marcado.
-      const request = markReadRequest(target, {
-        newestItemId: await currentNewest(),
+      // no se ha marcado nada, y eso sí es un fallo del marcado. Se pasa sin
+      // llamar porque la mitad de las ramas marca por id y no lo necesita.
+      const request = await markReadRequest(target, {
+        newestItemId: currentNewest,
         items: markReadItems(target, { selection: selection.value, items: items.value })
       })
       switch (request.kind) {
