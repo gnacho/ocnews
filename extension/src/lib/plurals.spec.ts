@@ -134,11 +134,17 @@ describe('the plural calls in the code', () => {
  * Dos formas, porque hay dos: `$gettext('...')` en la vista y los componentes, y
  * `t('...')` en los modulos de `lib/`, que reciben el traductor como argumento
  * para no depender de Vue (`nav.ts`, `format.ts`, `itemMutation.ts`).
+ *
+ * El lookbehind NO excluye el punto a proposito: dos de esos modulos reciben un
+ * OBJETO de traductores y llaman `tr.t('...')` (`format.ts`, `opml.ts`), que es
+ * la misma cadena por una via distinta. Excluirlo dejaba fuera 'just now',
+ * 'Nothing was imported' y 'Nothing new: ...'. Medido: el patron casa 13 veces
+ * en el fuente y las 13 son traducciones, ninguna es un `.t(` de otra cosa.
  */
 function declaredStrings(): Array<{ text: string; where: string }> {
   const patterns = [
     /\$gettext\(\s*'((?:[^'\\]|\\.)*)'/g,
-    /(?<![\w$.])t\(\s*'((?:[^'\\]|\\.)*)'/g
+    /(?<![\w$])t\(\s*'((?:[^'\\]|\\.)*)'/g
   ]
   const found: Array<{ text: string; where: string }> = []
   for (const file of sourceFiles('src')) {
