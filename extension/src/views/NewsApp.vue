@@ -250,6 +250,7 @@ import {
   type OptimisticPlan
 } from '../lib/itemMutation'
 import { markReadRequest } from '../lib/markRead'
+import { selectRequest } from '../lib/navigate'
 import { shareAction, shareNotice, shareUrl } from '../lib/share'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
@@ -466,20 +467,22 @@ const currentTitle = computed(() => activeNavEntry.value?.label ?? $gettext('New
 // número del servidor que se ve al lado (#138).
 const unreadCount = computed(() => headerUnread(activeNavEntry.value, items.value))
 
-function select(entry: NavEntry) {
+async function select(entry: NavEntry) {
   detail.value = null
-  if (entry.kind === 'search') {
-    searchQuery.value = entry.searchQuery ?? ''
+  const request = selectRequest(entry, searchActive.value)
+  if (request.kind === 'search') {
+    searchQuery.value = request.query
     loadItems()
     return
   }
-  switch (entry.sel.kind) {
-    case 'all': router.push('/news/'); break
-    case 'starred': router.push('/news/starred'); break
-    case 'podcasts': router.push('/news/podcasts'); break
-    case 'feed': router.push(`/news/feed/${entry.sel.id}`); break
-    case 'folder': router.push(`/news/folder/${entry.sel.id}`); break
-  }
+  // Pinchar un feed significa "enséñame esto": dejar la búsqueda puesta hacía
+  // que la cabecera dijera una cosa y la lista enseñara otra (#143).
+  if (request.clearSearch) searchQuery.value = ''
+  const before = selection.value
+  await router.push(request.path)
+  // Si ya estabas en esa entrada la ruta no cambia, así que watch(selection) no
+  // dispara y hay que recargar a mano; si cambió, ya lo hace el watcher.
+  if (request.clearSearch && sameSelection(before, selection.value)) loadItems()
 }
 
 async function loadSidebar() {
