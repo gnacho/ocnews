@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Feed, Folder, SavedSearch } from '../api'
-import { buildNavEntries, headerUnread, type NavEntry, type NavIcons } from './nav'
+import { buildNavEntries, hasUnread, headerUnread, type NavEntry, type NavIcons } from './nav'
 
 // The icons are only carried through, so a marker per kind is enough and makes
 // it obvious when one is handed to the wrong entry.
@@ -396,33 +396,71 @@ describe('headerUnread', () => {
     // #138: counting the loaded list capped the header at the page size, so a
     // feed with 60 unread showed 50 next to a sidebar row showing 60.
     for (const kind of ['all', 'starred', 'podcasts', 'feed', 'folder'] as const) {
-      expect(headerUnread(entryOf(kind, 60), loaded)).toBe(60)
+      expect(headerUnread(entryOf(kind, 60), loaded)).toEqual({ kind: 'count', value: 60 })
     }
   })
 
-  it('counts the loaded results for a saved search', () => {
-    // A search has no server-side count and is not paginated - 100 come back
-    // at once - so this is exact rather than a cap.
-    expect(headerUnread(entryOf('search', 0), loaded)).toBe(2)
+  it('gives a search no number at all', () => {
+    // It used to count the loaded results, which was exact while a search
+    // returned 100 at once. Since #176 it paginates at 50 like every other
+    // list, so that number climbed as you scrolled - 12, 25, 37 - without the
+    // collection changing. There is no server-side count for a query, so the
+    // honest answer is that there is no number.
+    expect(headerUnread(entryOf('search', 0), loaded)).toEqual({
+      kind: 'unknown',
+      hasUnread: true
+    })
   })
 
   it('ignores the entry number for a search, and the loaded list for the rest', () => {
-    expect(headerUnread(entryOf('search', 99), loaded)).toBe(2)
-    expect(headerUnread(entryOf('feed', 0), loaded)).toBe(0)
+    // A saved search entry carries unread: 0 from buildNavEntries, so reading
+    // it would show a zero over a list of unread results.
+    expect(headerUnread(entryOf('search', 99), loaded)).toEqual({
+      kind: 'unknown',
+      hasUnread: true
+    })
+    expect(headerUnread(entryOf('feed', 0), loaded)).toEqual({ kind: 'count', value: 0 })
   })
 
   it('shows nothing when no entry matches', () => {
     // A deleted feed still named in the URL matches no entry; no badge is
     // better than a number for a scope that is not there.
-    expect(headerUnread(undefined, loaded)).toBe(0)
+    expect(headerUnread(undefined, loaded)).toEqual({ kind: 'count', value: 0 })
   })
 
-  it('counts nothing for a search with an empty list', () => {
-    expect(headerUnread(entryOf('search', 0), [])).toBe(0)
+  it('reports nothing unread for a search with an empty list', () => {
+    expect(headerUnread(entryOf('search', 0), [])).toEqual({
+      kind: 'unknown',
+      hasUnread: false
+    })
   })
 
   it('treats a missing unread flag as read', () => {
-    expect(headerUnread(entryOf('search', 0), [{}, { unread: true }])).toBe(1)
+    expect(headerUnread(entryOf('search', 0), [{}, {}])).toEqual({
+      kind: 'unknown',
+      hasUnread: false
+    })
+    expect(headerUnread(entryOf('search', 0), [{}, { unread: true }])).toEqual({
+      kind: 'unknown',
+      hasUnread: true
+    })
+  })
+
+  it('stops at the first unread rather than walking the whole page', () => {
+    // Not an optimisation: it is the difference between asking "is there
+    // something" and counting, and counting is what went stale.
+    let read = 0
+    const counted = [{ unread: true }, { unread: true }, { unread: true }].map((item) => ({
+      get unread() {
+        read += 1
+        return item.unread
+      }
+    }))
+    expect(headerUnread(entryOf('search', 0), counted)).toEqual({
+      kind: 'unknown',
+      hasUnread: true
+    })
+    expect(read).toBe(1)
   })
 
   it('refuses a kind it does not know rather than reporting zero', () => {
@@ -430,5 +468,27 @@ describe('headerUnread', () => {
     // reached here at runtime would otherwise fall out as a silent 0.
     const alien = { key: 'k', kind: 'playlist', label: 'l', icon: icons.all, sel: { kind: 'all' }, unread: 7 }
     expect(() => headerUnread(alien as unknown as NavEntry, loaded)).toThrow(/unknown nav entry kind/)
+  })
+})
+
+describe('hasUnread', () => {
+  // The button to mark everything read and the badge used to hang off the same
+  // `unreadCount > 0`, so a search - which has no count - would have lost the
+  // button along with the number (#188, and #178 is what put that button in the
+  // search view in the first place).
+  it('follows the number when there is one', () => {
+    expect(hasUnread({ kind: 'count', value: 3 })).toBe(true)
+    expect(hasUnread({ kind: 'count', value: 0 })).toBe(false)
+  })
+
+  it('answers without a number when there is none', () => {
+    expect(hasUnread({ kind: 'unknown', hasUnread: true })).toBe(true)
+    expect(hasUnread({ kind: 'unknown', hasUnread: false })).toBe(false)
+  })
+
+  it('does not read the count of something that has no count', () => {
+    // If this ever reads `value` on the unknown case it gets undefined, and
+    // `undefined > 0` is false: the button would vanish silently.
+    expect(hasUnread({ kind: 'unknown', hasUnread: true } as never)).toBe(true)
   })
 })

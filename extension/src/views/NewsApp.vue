@@ -41,7 +41,7 @@
       :loading="loading"
       :notice="notice"
       :title="currentTitle"
-      :unread-count="unreadCount"
+      :unread="headerUnreadState"
       :search-active="searchActive"
       :selected-id="detail?.id ?? null"
       :more-available="moreAvailable"
@@ -239,7 +239,7 @@ import {
 import SettingsDialog from '../components/SettingsDialog.vue'
 import NoteList from '../components/NoteList.vue'
 import { apiErrorDetail, apiErrorMessage } from '../lib/apiError'
-import { buildNavEntries, headerUnread, type NavEntry } from '../lib/nav'
+import { buildNavEntries, hasUnread, headerUnread, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
 import {
   BATCH,
@@ -538,7 +538,7 @@ const currentTitle = computed(() => activeNavEntry.value?.label ?? $gettext('New
 // El número de la cabecera sale de la misma entrada que resalta la barra
 // lateral: contar los artículos cargados daba como mucho 50 y chocaba con el
 // número del servidor que se ve al lado (#138).
-const unreadCount = computed(() => headerUnread(activeNavEntry.value, items.value))
+const headerUnreadState = computed(() => headerUnread(activeNavEntry.value, items.value))
 
 async function select(entry: NavEntry) {
   detail.value = null
@@ -726,7 +726,7 @@ useKeyboardShortcuts(
     open: dialogsOpen(DIALOGS),
     hasDetail: detail.value != null,
     itemCount: items.value.length,
-    unreadCount: unreadCount.value,
+    hasUnread: hasUnread(headerUnreadState.value),
     goTargets: (['all', 'starred', 'podcasts'] as const).filter((t) =>
       navEntries.value.some((x) => x.kind === GO_KIND[t])
     )

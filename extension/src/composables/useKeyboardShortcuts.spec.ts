@@ -33,7 +33,7 @@ function context(over: Partial<ShortcutContext> = {}): ShortcutContext {
     open: opened(),
     hasDetail: false,
     itemCount: 10,
-    unreadCount: 5,
+    hasUnread: true,
     goTargets: ALL_GO_TARGETS,
     gPressedAt: 0,
     now: 1_000_000,
@@ -271,7 +271,16 @@ describe('keys that need an open article', () => {
 describe('the rest of the table', () => {
   it('marks everything read only when something is unread', () => {
     expect(press('a').action).toEqual({ kind: 'markAllRead' })
-    expect(press('a', {}, { unreadCount: 0 }).action).toEqual({ kind: 'none' })
+    expect(press('a', {}, { hasUnread: false }).action).toEqual({ kind: 'none' })
+  })
+
+  it('offers to mark read when there is no count to compare, as in a search', () => {
+    // The key used to ask `unreadCount > 0`. A search has no honest count
+    // (#188), so asking for one here turned the key off on the one view where
+    // marking read was just fixed (#178).
+    expect(press('a', {}, { hasUnread: true, itemCount: 0 }).action).toEqual({
+      kind: 'markAllRead'
+    })
   })
 
   it('refreshes, searches and shows the cheat sheet', () => {
@@ -386,7 +395,7 @@ describe('useKeyboardShortcuts on a mounted view', () => {
     open: opened(),
     hasDetail: false,
     itemCount: 10,
-    unreadCount: 5,
+    hasUnread: true,
     goTargets: ALL_GO_TARGETS,
     ...over
   })

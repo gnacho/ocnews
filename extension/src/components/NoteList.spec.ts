@@ -64,7 +64,7 @@ function mountList(props: Record<string, unknown> = {}) {
       loading: false,
       notice: null,
       title: 'Todas',
-      unreadCount: 1,
+      unread: { kind: 'count', value: 1 },
       searchActive: false,
       selectedId: null,
       moreAvailable: false,
@@ -88,7 +88,22 @@ describe('NoteList', () => {
   })
 
   it('hides the unread badge and the mark-all button at zero', () => {
-    const wrapper = mountList({ unreadCount: 0 })
+    const wrapper = mountList({ unread: { kind: 'count', value: 0 } })
+    expect(wrapper.find('h1').text()).not.toContain('·')
+    expect(wrapper.find('h1 button').exists()).toBe(false)
+  })
+
+  it('keeps the mark-all button without a badge when there is no count', () => {
+    // A search cannot be counted since it paginates (#188), but there is still
+    // something to mark - and both used to hang off the same `> 0`, so putting
+    // the count at zero would have taken the button with it.
+    const wrapper = mountList({ unread: { kind: 'unknown', hasUnread: true } })
+    expect(wrapper.find('h1').text()).not.toContain('·')
+    expect(wrapper.find('h1 button').exists()).toBe(true)
+  })
+
+  it('hides both when a search has nothing unread loaded', () => {
+    const wrapper = mountList({ unread: { kind: 'unknown', hasUnread: false } })
     expect(wrapper.find('h1').text()).not.toContain('·')
     expect(wrapper.find('h1 button').exists()).toBe(false)
   })
@@ -227,7 +242,7 @@ describe('NoteList', () => {
         loading: false,
         notice: null,
         title: 'Todas',
-        unreadCount: 1,
+        unread: { kind: 'count', value: 1 },
         searchActive: false,
         selectedId: null,
         moreAvailable: false,

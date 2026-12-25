@@ -11,9 +11,13 @@
           style="font-size: 14px; font-weight: 600; margin: 0; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px"
         >
           <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ title }}</span>
-          <span v-if="unreadCount > 0" style="font-weight: 400; opacity: 0.6; flex-shrink: 0">· {{ unreadCount }}</span>
+          <span
+            v-if="unread.kind === 'count' && unread.value > 0"
+            style="font-weight: 400; opacity: 0.6; flex-shrink: 0"
+            >· {{ unread.value }}</span
+          >
           <oc-button
-            v-if="unreadCount > 0"
+            v-if="hasUnread(unread)"
             color-role="secondary"
             appearance="raw"
             style="flex-shrink: 0; padding: 1px"
@@ -164,6 +168,8 @@ import { useGettext } from 'vue3-gettext'
 
 import type { Feed, Item, ReadState } from '../api'
 import { clusterTooltip, feedIcon, feedTitle, itemSnippet, relativeLabel } from '../lib/format'
+import type { HeaderUnread } from '../lib/nav'
+import { hasUnread } from '../lib/nav'
 import type { Notice } from '../lib/notice'
 import { shown, toneVariable } from '../lib/notice'
 
@@ -174,7 +180,7 @@ const props = defineProps<{
   /** Lo que haya que decir, con su tono. `null` cuando no hay nada. */
   notice: Notice | null
   title: string
-  unreadCount: number
+  unread: HeaderUnread
   searchActive: boolean
   selectedId: number | null
   moreAvailable: boolean

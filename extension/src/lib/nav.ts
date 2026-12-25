@@ -178,27 +178,46 @@ export function buildNavEntries(input: NavInput): NavEntry[] {
 }
 
 /**
- * El número que va junto al título de la lista.
+ * Lo que la cabecera sabe de los no leídos.
+ *
+ * Es un tipo y no un número porque hay dos preguntas distintas colgando de él -
+ * qué cifra pintar y si hay algo que marcar - y las dos salían de `> 0` sobre
+ * el mismo entero, así que una búsqueda sin cifra honesta se llevaba por
+ * delante el botón de marcar todo leído (#188).
+ */
+export type HeaderUnread =
+  /** El servidor lo cuenta: la cifra es la suya. */
+  | { kind: 'count'; value: number }
+  /** No hay cifra que valga, pero sí se sabe si queda algo sin leer. */
+  | { kind: 'unknown'; hasUnread: boolean }
+
+/**
+ * Lo que va junto al título de la lista.
  *
  * Sale de la misma entrada que resalta la barra lateral, no de un recuento
  * aparte: contar los artículos cargados daba como mucho 50 y chocaba con el
  * número del servidor que la barra lateral enseña al lado para lo mismo (#138).
  *
- * Las búsquedas guardadas son la excepción porque el servidor no da un recuento
- * y además no se paginan: se piden 100 de una vez, así que contar lo que hay en
- * pantalla es exacto mientras no se pase de ahí.
+ * Las búsquedas eran la excepción: el servidor no cuenta una consulta, y
+ * mientras se pedían 100 de una vez contar lo cargado era exacto. Desde que la
+ * búsqueda pagina (#176) ya no lo es, y el número subía al desplazarse - 12,
+ * 25, 37 - sin que la colección cambiara. Así que una búsqueda no da cifra:
+ * dice solo si queda algo sin leer, que es lo único que de verdad se sabe.
  */
-export function headerUnread(entry: NavEntry | undefined, loaded: Array<{ unread?: boolean }>): number {
-  if (!entry) return 0
+export function headerUnread(
+  entry: NavEntry | undefined,
+  loaded: Array<{ unread?: boolean }>
+): HeaderUnread {
+  if (!entry) return { kind: 'count', value: 0 }
   switch (entry.kind) {
     case 'search':
-      return loaded.filter((item) => item.unread).length
+      return { kind: 'unknown', hasUnread: loaded.some((item) => item.unread) }
     case 'all':
     case 'starred':
     case 'podcasts':
     case 'feed':
     case 'folder':
-      return entry.unread
+      return { kind: 'count', value: entry.unread }
     default: {
       // Una clase de entrada nueva es un error de compilación aquí, no un
       // recuento que sale a cero sin que nadie se entere.
@@ -206,4 +225,15 @@ export function headerUnread(entry: NavEntry | undefined, loaded: Array<{ unread
       throw new Error(`unknown nav entry kind: ${String(unhandled)}`)
     }
   }
+}
+
+/**
+ * Si hay algo que marcar como leído.
+ *
+ * Vive aquí y no en la plantilla para que el botón y la cifra no vuelvan a
+ * depender de la misma comparación: la cifra puede no existir y el botón seguir
+ * haciendo falta.
+ */
+export function hasUnread(unread: HeaderUnread): boolean {
+  return unread.kind === 'count' ? unread.value > 0 : unread.hasUnread
 }
