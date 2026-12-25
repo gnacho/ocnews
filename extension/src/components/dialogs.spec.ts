@@ -115,6 +115,27 @@ describe('FeedCredentialsDialog', () => {
     expect(wrapper.emitted('cancel')).toHaveLength(1)
   })
 
+  it('promises to keep the password only when one is stored', () => {
+    const wrapper = mount(FeedCredentialsDialog, {
+      props: { hasAuth: true, user: 'ana', pass: '', 'onUpdate:user': () => {}, 'onUpdate:pass': () => {} },
+      global
+    })
+    expect(wrapper.text()).toContain('Leave the password empty to keep the current one.')
+    expect(wrapper.text()).not.toContain('no password stored')
+  })
+
+  it('warns that an empty field sends an empty password when none is stored', () => {
+    // #147: the note said "keep the current one" in both cases. With nothing
+    // stored, the feed ends up fetched with Basic username: and an empty
+    // password, which the backend passes straight through.
+    const wrapper = mount(FeedCredentialsDialog, {
+      props: { hasAuth: false, user: '', pass: '', 'onUpdate:user': () => {}, 'onUpdate:pass': () => {} },
+      global
+    })
+    expect(wrapper.text()).toContain('no password stored')
+    expect(wrapper.text()).not.toContain('keep the current one')
+  })
+
   it('keeps the password field masked', () => {
     const wrapper = mount(FeedCredentialsDialog, {
       props: { hasAuth: false, user: '', pass: '', 'onUpdate:user': () => {}, 'onUpdate:pass': () => {} },
