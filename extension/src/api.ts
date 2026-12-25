@@ -203,6 +203,10 @@ export function useNewsApi() {
     star: (id: number) => post(`/items/${id}/star`),
     unstar: (id: number) => post(`/items/${id}/unstar`),
     markAllRead: (newestItemId: number) => post('/items/read', { newestItemId }),
+    // Marcado por id, para las selecciones que no tienen ámbito en el servidor
+    // (destacados, podcasts): mandar ahí el de toda la cuenta marcaba leídos
+    // artículos de feeds que el usuario no había abierto (#134).
+    markReadMultiple: (itemIds: number[]) => post('/items/read/multiple', { itemIds }),
     markFeedRead: (feedId: number, newestItemId: number) =>
       post(`/feeds/${feedId}/read`, { newestItemId }),
     markFolderRead: (folderId: number, newestItemId: number) =>

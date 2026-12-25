@@ -172,6 +172,17 @@ describe('writes carry the payload the API expects', () => {
     expect(httpAuthenticated.post).toHaveBeenLastCalledWith(`${BASE}/folders/8/read`, { newestItemId: 40 })
   })
 
+  it('sends explicit ids as itemIds, the key the API reads', async () => {
+    // Used where no server-side scope exists (starred, podcasts). The backend
+    // accepts `itemIds` or `items`; sending the wrong name is a silent no-op,
+    // since it answers 204 for an empty list.
+    const api = useNewsApi()
+    await api.markReadMultiple([30, 28])
+    expect(httpAuthenticated.post).toHaveBeenLastCalledWith(`${BASE}/items/read/multiple`, {
+      itemIds: [30, 28]
+    })
+  })
+
   it('adds a feed with its folder and credentials', async () => {
     const api = useNewsApi()
     await api.addFeed('https://example.test/rss', 5, 'user', 'secret')
