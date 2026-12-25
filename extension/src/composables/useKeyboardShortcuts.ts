@@ -44,6 +44,7 @@ export type ShortcutAction =
   | { kind: 'markAllRead' }
   | { kind: 'refresh' }
   | { kind: 'focusSearch' }
+  | { kind: 'clearSearch' }
   | { kind: 'toggleShortcuts' }
 
 /** The parts of a KeyboardEvent this decision depends on. */
@@ -67,6 +68,16 @@ export interface ShortcutContext {
   open: Record<Dialog, boolean>
   hasDetail: boolean
   itemCount: number
+  /**
+   * Si hay una búsqueda en marcha, para que Escape la pueda quitar.
+   *
+   * La caja era `type="search"`, así que el navegador ponía su propia cruz y en
+   * Chromium Escape también la vaciaba - pero por ahí `v-model` cambiaba el
+   * texto SIN recargar la lista, que se quedaba con los resultados de una
+   * búsqueda que la cabecera ya no nombraba (#190). Ahora la caja es `text` y
+   * Escape se decide aquí, donde los diálogos ya van por delante.
+   */
+  searchRunning: boolean
   /**
    * Si queda algo sin leer en lo que se está enseñando.
    *
@@ -129,8 +140,11 @@ export function resolveShortcut(e: KeyPress, ctx: ShortcutContext): ShortcutResu
   // Escape works while typing too, because that is how a dialog with a field
   // in it gets closed.
   if (e.key === 'Escape') {
+    // Un diálogo delante se lleva Escape entero: cerrarlo Y quitar la búsqueda
+    // de la pantalla de atrás con la misma tecla es justo lo que #149 prohibió.
     const dialog = topmostDialog(ctx.open)
-    return settle(dialog ? { kind: 'close', dialog } : { kind: 'none' })
+    if (dialog) return settle({ kind: 'close', dialog })
+    return settle(ctx.searchRunning ? { kind: 'clearSearch' } : { kind: 'none' })
   }
 
   if (isTyping(e)) return keep({ kind: 'none' })

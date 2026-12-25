@@ -193,16 +193,26 @@ describe('NoteList', () => {
     ).toBe(false)
   })
 
+  it('is a plain text box, so the browser adds no clear button of its own', () => {
+    // type="search" gave Chromium and Safari their own cross, and Chromium
+    // clears on Escape too - both changed the text through v-model without
+    // reloading, leaving the results of a search the header no longer named
+    // (#190). We already draw a labelled clear button; the native one was a
+    // duplicate that happened to be broken.
+    const input = mountList().find('input[aria-label="Search articles"]')
+    expect(input.attributes('type')).toBe('text')
+  })
+
   it('emits the search actions and keeps the query in sync', async () => {
     const wrapper = mountList()
-    const input = wrapper.find('input[type="search"]')
+    const input = wrapper.find('input[aria-label="Search articles"]')
     await input.setValue('cafe')
     expect(wrapper.emitted('update:searchQuery')?.at(-1)).toEqual(['cafe'])
 
     await input.trigger('keydown.enter')
     expect(wrapper.emitted('search')).toHaveLength(1)
 
-    await wrapper.find('input[type="search"]').setValue('algo')
+    await wrapper.find('input[aria-label="Search articles"]').setValue('algo')
     const clear = wrapper.findAll('button').find((b) => b.attributes('title') === 'Clear search')
     await clear!.trigger('click')
     expect(wrapper.emitted('clearSearch')).toHaveLength(1)
@@ -255,7 +265,7 @@ describe('NoteList', () => {
       global: { stubs, mocks: { $gettext: (m: string) => m } },
       attachTo: document.body
     })
-    const input = wrapper.find('input[type="search"]').element as HTMLInputElement
+    const input = wrapper.find('input[aria-label="Search articles"]').element as HTMLInputElement
     ;(document.activeElement as HTMLElement | null)?.blur()
     ;(wrapper.vm as unknown as { focusSearch: () => void }).focusSearch()
     expect(document.activeElement).toBe(input)
