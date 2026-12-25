@@ -238,7 +238,7 @@ import {
 } from 'lucide-vue-next'
 import SettingsDialog from '../components/SettingsDialog.vue'
 import NoteList from '../components/NoteList.vue'
-import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '../lib/apiError'
+import { apiErrorDetail, apiErrorMessage } from '../lib/apiError'
 import { buildNavEntries, headerUnread, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
 import { BATCH, effectiveReadState, fetchSelection, itemLoadAction, mergePage } from '../lib/itemQuery'
@@ -262,6 +262,7 @@ import { markReadRequest } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
 import { exportPlan, importMessage, importOutcome } from '../lib/opml'
+import { discoverOutcome, errorTarget, subscribeFailure } from '../lib/subscribe'
 import { autoReadWithRule, settingsForm as settingsForm_, settingsRequest } from '../lib/settings'
 import { selectRequest } from '../lib/navigate'
 import { shareAction, shareNotice, shareUrl } from '../lib/share'
@@ -777,6 +778,43 @@ async function markAllRead() {
   }
 }
 
+/** Los textos de la clasificación de errores de alta, en un solo sitio. */
+const subscribeText = () => ({
+  needsAuth: $gettext('This feed requires authentication (username and password)'),
+  failed: $gettext('Could not subscribe to the feed')
+})
+
+/** El formulario de añadir, vaciado. Estaba escrito cuatro veces (#164). */
+function clearAddFeedForm() {
+  newFeedUrl.value = ''
+  newFeedAuth.value = false
+  newFeedUser.value = ''
+  newFeedPass.value = ''
+}
+
+/**
+ * Lo que viene después de que el feed EXISTA: ni esto ni su fallo pueden
+ * reportarse como "no se pudo suscribir", porque sí se pudo (#153, #164). Y el
+ * aviso va al banner, no al diálogo, que ya está cerrado.
+ */
+async function afterSubscribe() {
+  clearAddFeedForm()
+  addFeedOpen.value = false
+  discoverPickerOpen.value = false
+  try {
+    await loadSidebar()
+    await loadItems()
+  } catch (e) {
+    error.value = $gettext('Subscribed, but the feed list could not be refreshed: ') + apiErrorDetail(e)
+  }
+}
+
+/** Dónde se escribe un error de alta para que se pueda leer. */
+function reportSubscribeError(message: string) {
+  if (errorTarget(addFeedOpen.value) === 'dialog') addFeedError.value = message
+  else error.value = message
+}
+
 async function subscribeFeed() {
   const url = newFeedUrl.value.trim()
   if (!url) return
@@ -785,53 +823,75 @@ async function subscribeFeed() {
   const authUser = newFeedAuth.value ? newFeedUser.value.trim() : ''
   const authPass = newFeedAuth.value ? newFeedPass.value : ''
   try {
-    await api.addFeed(url, null, authUser, authPass)
-    newFeedUrl.value = ''
-    newFeedAuth.value = false
-    newFeedUser.value = ''
-    newFeedPass.value = ''
-    addFeedOpen.value = false
-    await loadSidebar()
-    await loadItems()
-  } catch (e: unknown) {
-    if (isApiErrorCode(e, 'feed_auth_required')) {
-      // el origen pide auth: abrir los campos de credenciales y avisar
-      newFeedAuth.value = true
-      addFeedError.value = apiErrorMessage(
-        e,
-        $gettext('This feed requires authentication (username and password)')
-      )
-    } else if (readApiError(e).status === 422) {
-      // no es un feed directo: probar autodetección en la URL del sitio
-      try {
-        const res = await api.discover(url)
-        if (res.feeds?.length === 1) {
-          await api.addFeed(res.feeds[0].url, null, authUser, authPass)
-          newFeedUrl.value = ''
-          newFeedAuth.value = false
-          newFeedUser.value = ''
-          newFeedPass.value = ''
-          addFeedOpen.value = false
-          await loadSidebar()
-          await loadItems()
-          return
-        }
-        if (res.feeds?.length > 1) {
-          discoverCandidates.value = res.feeds
-          discoverSelected.value = 0
-          discoverPickerOpen.value = true
-          return
-        }
-      } catch {
-        /* si discover también falla, caemos al error genérico */
-      }
-      addFeedError.value = apiErrorMessage(e, $gettext('Could not subscribe to the feed'))
-    } else {
-      addFeedError.value = apiErrorMessage(e, $gettext('Could not subscribe to the feed'))
-    }
+    await addSubscription(url, authUser, authPass, { canDiscover: true })
   } finally {
     subscribing.value = false
   }
+}
+
+/**
+ * Un alta, con el mismo trato de los errores venga la URL de donde venga: la
+ * ruta descubierta se tragaba `feed_auth_required` y enseñaba el mensaje del
+ * 422 original, así que el mismo feed pedía credenciales o no según dónde
+ * estuviera escrita su URL (#164).
+ */
+async function addSubscription(
+  url: string,
+  authUser: string,
+  authPass: string,
+  options: { canDiscover: boolean }
+) {
+  try {
+    await api.addFeed(url, null, authUser, authPass)
+  } catch (e: unknown) {
+    const failure = subscribeFailure(e, subscribeText(), options)
+    if (failure.kind === 'needs-auth') {
+      // el origen pide auth: abrir los campos de credenciales y avisar
+      newFeedAuth.value = true
+      reportSubscribeError(failure.message)
+      return
+    }
+    if (failure.kind === 'failed') {
+      reportSubscribeError(failure.message)
+      return
+    }
+    // no es un feed directo: probar autodetección en la URL del sitio
+    await discoverAndSubscribe(url, authUser, authPass, e)
+    return
+  }
+  await afterSubscribe()
+}
+
+async function discoverAndSubscribe(
+  url: string,
+  authUser: string,
+  authPass: string,
+  original: unknown
+) {
+  let found
+  try {
+    found = discoverOutcome(
+      (await api.discover(url)).feeds,
+      $gettext('That page was read, but it does not link to any feed')
+    )
+  } catch {
+    // la autodetección no llegó a responder: el error que vale es el del alta
+    reportSubscribeError(apiErrorMessage(original, subscribeText().failed))
+    return
+  }
+  if (found.kind === 'none') {
+    reportSubscribeError(found.message)
+    return
+  }
+  if (found.kind === 'choose') {
+    discoverCandidates.value = found.feeds
+    discoverSelected.value = 0
+    discoverPickerOpen.value = true
+    return
+  }
+  // Un solo candidato: se suscribe solo, pero su error es SUYO, no el del 422
+  // de la página, y ya no se vuelve a descubrir sobre lo descubierto.
+  await addSubscription(found.url, authUser, authPass, { canDiscover: false })
 }
 
 // subscribeDiscovered: suscribe el feed elegido en el selector de descubrimiento.
@@ -842,20 +902,16 @@ async function subscribeDiscovered() {
     return
   }
   discoverSubscribing.value = true
+  // cerrar el selector para que el error se vea en el diálogo de añadir, que
+  // sigue abierto detrás
+  discoverPickerOpen.value = false
   try {
-    await api.addFeed(feed.url, null, newFeedAuth.value ? newFeedUser.value.trim() : '', newFeedAuth.value ? newFeedPass.value : '')
-    newFeedUrl.value = ''
-    newFeedAuth.value = false
-    newFeedUser.value = ''
-    newFeedPass.value = ''
-    discoverPickerOpen.value = false
-    addFeedOpen.value = false
-    await loadSidebar()
-    await loadItems()
-  } catch (e) {
-    // cerrar el selector para que el error se vea en el diálogo de añadir
-    discoverPickerOpen.value = false
-    addFeedError.value = apiErrorMessage(e, $gettext('Could not subscribe to the feed'))
+    await addSubscription(
+      feed.url,
+      newFeedAuth.value ? newFeedUser.value.trim() : '',
+      newFeedAuth.value ? newFeedPass.value : '',
+      { canDiscover: false }
+    )
   } finally {
     discoverSubscribing.value = false
   }
