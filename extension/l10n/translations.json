@@ -1,7 +1,13 @@
 {
   "es": {
-    "%d hour ago": "hace %d hora",
-    "%d minute ago": "hace %d minuto",
+    "%d hour ago": [
+      "hace %d hora",
+      "hace %d horas"
+    ],
+    "%d minute ago": [
+      "hace %d minuto",
+      "hace %d minutos"
+    ],
     "%d was already subscribed": [
       "%d ya estaba suscrito",
       "%d ya estaban suscritos"
@@ -186,8 +192,14 @@
     "other feed(s)": "otra(s) fuente(s)"
   },
   "en": {
-    "%d hour ago": "%d hour ago",
-    "%d minute ago": "%d minute ago",
+    "%d hour ago": [
+      "%d hour ago",
+      "%d hours ago"
+    ],
+    "%d minute ago": [
+      "%d minute ago",
+      "%d minutes ago"
+    ],
     "%d was already subscribed": [
       "%d was already subscribed",
       "%d were already subscribed"

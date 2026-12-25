@@ -1,0 +1,120 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+import { createGettext } from 'vue3-gettext'
+
+import translations from '../../l10n/translations.json'
+
+// Los plurales del catálogo no funcionaban en ningún idioma: vue3-gettext busca
+// por el msgid SINGULAR y solo elige forma cuando el valor es un array, así que
+// una cadena plana se devolvía para cualquier n y todas las fechas relativas
+// decían "hace 5 minuto" / "5 minute ago" (#154).
+//
+// Este fichero no prueba una función: prueba el catálogo contra las llamadas que
+// hay en el código, porque el siguiente plural roto tiene exactamente el mismo
+// aspecto que uno que funciona.
+
+const LANGS = ['es', 'en'] as const
+const table = translations as Record<string, Record<string, string | string[]>>
+
+/** Ficheros de origen donde puede haber una llamada con plural. */
+function sourceFiles(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir)) {
+    const path = join(dir, entry)
+    if (statSync(path).isDirectory()) {
+      out.push(...sourceFiles(path))
+    } else if (/\.(ts|vue)$/.test(entry) && !entry.endsWith('.spec.ts')) {
+      out.push(path)
+    }
+  }
+  return out
+}
+
+/**
+ * Los pares (singular, plural) que el código pide de verdad.
+ *
+ * Se sacan del fuente a propósito: una lista escrita a mano aquí sería la cuarta
+ * copia de la misma información, y la causa del bug fue justo esa - el msgid
+ * plural vivía solo en el segundo argumento de la llamada.
+ */
+function declaredPlurals(): Array<{ singular: string; plural: string; where: string }> {
+  const pattern = /(?:\$ngettext|\bn)\(\s*'((?:[^'\\]|\\.)+)'\s*,\s*'((?:[^'\\]|\\.)+)'\s*,/g
+  const found: Array<{ singular: string; plural: string; where: string }> = []
+  for (const file of sourceFiles('src')) {
+    const text = readFileSync(file, 'utf8')
+    for (const match of text.matchAll(pattern)) {
+      found.push({ singular: match[1], plural: match[2], where: file })
+    }
+  }
+  return found
+}
+
+const plurals = declaredPlurals()
+
+describe('the plural calls in the code', () => {
+  it('finds the ones that exist, so an empty sweep cannot pass by accident', () => {
+    // If the regex stops matching, every test below would pass vacuously.
+    expect(plurals.length).toBeGreaterThanOrEqual(4)
+    expect(plurals.map((p) => p.singular)).toContain('%d minute ago')
+  })
+
+  it.each(LANGS)('resolves every one to a different form in %s', (lang) => {
+    const gt = createGettext({
+      availableLanguages: { en: 'English', es: 'Español' },
+      defaultLanguage: lang,
+      translations: translations as never,
+      silent: true
+    })
+    for (const { singular, plural, where } of plurals) {
+      const one = gt.$ngettext(singular, plural, 1)
+      const many = gt.$ngettext(singular, plural, 7)
+      expect(one, `${singular} (${where})`).not.toBe(many)
+      // And the plural has to be a real translation, not the English msgid
+      // leaking through because the entry was missing.
+      if (lang === 'es') {
+        expect(many, `${singular} (${where})`).not.toBe(plural)
+      }
+    }
+  })
+
+  it.each(LANGS)('stores them as an array in %s, which is the only shape that works', (lang) => {
+    for (const { singular, where } of plurals) {
+      const entry = table[lang][singular]
+      expect(entry, `${singular} missing from ${lang} (${where})`).toBeDefined()
+      expect(Array.isArray(entry), `${singular} in ${lang} is a plain string (${where})`).toBe(true)
+      expect((entry as string[]).length, `${singular} in ${lang}`).toBe(2)
+      for (const form of entry as string[]) expect(form.trim()).not.toBe('')
+    }
+  })
+
+  it('does not keep the plural msgid as a key of its own', () => {
+    // It never was one: the lookup is by singular. A key like '%d minutes ago'
+    // is dead weight that reads like the thing doing the work.
+    for (const { plural } of plurals) {
+      for (const lang of LANGS) {
+        expect(table[lang][plural], `${plural} in ${lang}`).toBeUndefined()
+      }
+    }
+  })
+
+  it('carries the count in both forms, substituted and present', () => {
+    const gt = createGettext({
+      availableLanguages: { en: 'English', es: 'Español' },
+      defaultLanguage: 'es',
+      translations: translations as never,
+      silent: true
+    })
+    for (const { singular, plural } of plurals) {
+      for (const n of [1, 2, 11]) {
+        const text = gt.$ngettext(singular, plural, n).replace('%d', String(n))
+        expect(text, `${singular} with n=${n}`).not.toContain('%d')
+        // Not only that the placeholder is gone: a translation that dropped it
+        // ('hace unos minutos') leaves no %d either, and tells the user
+        // nothing. The number has to be in there.
+        expect(text, `${singular} with n=${n} does not say how many`).toContain(String(n))
+      }
+    }
+  })
+})
