@@ -261,6 +261,7 @@ import { credentialsRequest } from '../lib/credentials'
 import { markReadItems, markReadRequest } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
+import { createSidebarLoad } from '../lib/sidebarLoad'
 import { runStep, startupMessage } from '../lib/startup'
 import {
   applyChange,
@@ -541,12 +542,18 @@ async function select(entry: NavEntry) {
   if (request.clearSearch && sameSelection(before, selection.value)) loadItems()
 }
 
+// Las dos cargas de la barra lateral comparten reloj: la que se adelanta gana,
+// no la que contesta antes. Con un token por función la resurrección del
+// contador seguía pasando, porque los que compiten son estos dos (#172).
+const sidebarLoad = createSidebarLoad(api)
+
 async function loadSidebar() {
-  const [f, fd, ss] = await Promise.all([api.feeds(), api.folders(), api.searches()])
-  feeds.value = f.feeds
-  starredCount.value = f.starredCount
-  folders.value = fd.folders
-  savedSearches.value = ss.searches
+  const patch = await sidebarLoad.all()
+  if (!patch) return
+  feeds.value = patch.feeds
+  starredCount.value = patch.starredCount
+  folders.value = patch.folders
+  savedSearches.value = patch.searches
 }
 
 async function loadItems(append = false) {
@@ -606,11 +613,16 @@ async function loadItems(append = false) {
 
 async function refreshCounts() {
   try {
-    const f = await api.feeds()
-    feeds.value = f.feeds
-    starredCount.value = f.starredCount
+    const patch = await sidebarLoad.counts()
+    if (!patch) return
+    feeds.value = patch.feeds
+    starredCount.value = patch.starredCount
   } catch {
-    /* el sidebar se refrescará en el siguiente load */
+    // Callar aquí es deliberado: el artículo SÍ se marcó - mutateItem informa
+    // de su propio fallo - y solo ha fallado el refresco del número, así que un
+    // aviso por cada tecla sería peor que el número viejo. Se recupera en la
+    // siguiente lectura o acción que vaya bien; NO en el siguiente loadItems,
+    // que no toca feeds.value (#172).
   }
 }
 
