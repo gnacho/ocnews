@@ -47,6 +47,41 @@ export function readOnOpenPlan(item: { unread?: boolean }): OptimisticPlan<{ unr
 }
 
 /** Ejecuta la llamada que pide el plan. */
+/**
+ * Lo que se le dice al usuario cuando una de estas llamadas falla.
+ *
+ * Sale de la llamada y no del sitio que la pide: el mensaje se pasaba como
+ * argumento, elegido ANTES de saber hacia dónde iba el conmutador, así que
+ * desdestacar decía "Could not star article" y marcar como no leído decía
+ * "Could not mark as read" - lo contrario de lo que se había intentado, encima
+ * con el artículo volviendo a la vista a su estado anterior (#192).
+ *
+ * El traductor entra como argumento para que este fichero no dependa de Vue.
+ */
+export function itemCallFailure(call: ItemCall, t: (text: string) => string): string {
+  switch (call) {
+    case 'star':
+      return t('Could not star article: ')
+    case 'unstar':
+      return t('Could not remove the star: ')
+    case 'markRead':
+      return t('Could not mark as read: ')
+    case 'markUnread':
+      return t('Could not mark as unread: ')
+    case 'none':
+      // Inalcanzable: performItemCall resuelve sin llamar a nada, así que no hay
+      // nada que pueda fallar. Una frase neutra antes que convertir un caso
+      // imposible en una excepción.
+      return t('Could not update article: ')
+    default: {
+      // Una llamada nueva sin mensaje es un error de compilación, no un banner
+      // que informa de la acción equivocada.
+      const unhandled: never = call
+      throw new Error(`unknown item call: ${String(unhandled)}`)
+    }
+  }
+}
+
 export function performItemCall(api: ItemApi, call: ItemCall, id: number): Promise<unknown> {
   switch (call) {
     case 'star':
