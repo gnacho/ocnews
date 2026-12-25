@@ -258,6 +258,12 @@ import {
 } from '../lib/feedDialog'
 import { credentialsRequest } from '../lib/credentials'
 import { markReadRequest } from '../lib/markRead'
+import {
+  fullBodyAction,
+  fullBodyFailureApplies,
+  fullBodyResult,
+  isCurrentRequest
+} from '../lib/fullBody'
 import { exportPlan, importMessage, importOutcome } from '../lib/opml'
 import { selectRequest } from '../lib/navigate'
 import { shareAction, shareNotice, shareUrl } from '../lib/share'
@@ -304,6 +310,9 @@ const detail = ref<Item | null>(null)
 const fullBody = ref('')
 const fullLoading = ref(false)
 const fullFailed = ref(false)
+// Token de la última extracción pedida. No es reactivo a propósito: solo sirve
+// para que una respuesta tardía sepa que ya no manda (#157).
+let fullRequest = 0
 const sharedUrl = ref('')
 const loading = ref(false)
 const error = ref('')
@@ -443,20 +452,43 @@ const navEntries = computed<NavEntry[]>(() =>
 )
 
 async function toggleFull() {
-  if (!detail.value) return
-  if (fullBody.value) {
-    fullBody.value = '' // volver al resumen del feed
+  const action = fullBodyAction({
+    itemId: detail.value?.id ?? null,
+    shown: !!fullBody.value,
+    loading: fullLoading.value
+  })
+  // busy: cada pulsación descargaba otra vez la página original en el servidor,
+  // porque fullBody sigue vacío mientras carga (#157).
+  if (action.kind !== 'fetch') {
+    if (action.kind === 'collapse') fullBody.value = '' // volver al resumen del feed
     return
   }
+
+  const requestedFor = action.itemId
+  const token = ++fullRequest
   fullLoading.value = true
   fullFailed.value = false
   try {
-    const res = await api.itemFull(detail.value.id)
-    fullBody.value = res.body
-  } catch {
-    fullFailed.value = true
+    const res = await api.itemFull(requestedFor)
+    // La extracción tarda y el lector puede haberse movido: aplicarla sin
+    // comprobarlo pintaba el texto completo de un artículo bajo el titular de
+    // otro (#157).
+    const outcome = fullBodyResult(requestedFor, detail.value?.id ?? null, res.body)
+    if (outcome.kind === 'stale') return
+    if (outcome.kind === 'empty') {
+      error.value = $gettext('No article text could be extracted from this page')
+      return
+    }
+    fullBody.value = outcome.body
+  } catch (e) {
+    if (fullBodyFailureApplies(requestedFor, detail.value?.id ?? null)) {
+      fullFailed.value = true
+      error.value = $gettext('Could not load the full article: ') + apiErrorDetail(e)
+    }
   } finally {
-    fullLoading.value = false
+    // Solo la última petición manda sobre el indicador: si no, una respuesta
+    // vieja lo apagaba mientras el artículo de verdad seguía cargando.
+    if (isCurrentRequest(token, fullRequest)) fullLoading.value = false
   }
 }
 
@@ -638,6 +670,9 @@ async function openItem(item: Item) {
   detail.value = item
   fullBody.value = ''
   fullFailed.value = false
+  // Sin esto el indicador se quedaba encendido con la petición del artículo
+  // anterior en vuelo, y el botón contestaba 'busy' para siempre.
+  fullLoading.value = false
   sharedUrl.value = ''
   await mutateItem(item, readOnOpenPlan(item), $gettext('Could not mark as read: '))
 }
