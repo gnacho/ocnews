@@ -40,7 +40,17 @@ func buildItemQuery(f ItemFilter, countOnly bool) (string, []any, error) {
 		where = append(where, "i.unread = 1")
 	}
 	if f.OffsetID > 0 {
-		where = append(where, "i.id <= ?")
+		// El offset es el id del último item que ya tiene el cliente, así que
+		// se excluye: con "<=" volvía en la página siguiente, duplicado. Y la
+		// dirección sigue al orden, porque en ascendente la página siguiente
+		// son los ids MAYORES; con "<=" se devolvía otra vez la misma página y
+		// "cargar más" no avanzaba nunca (#130). Es lo que hace la API que
+		// implementamos: nextcloud/news, ItemMapperV2::offsetWhere().
+		if f.OldestFirst {
+			where = append(where, "i.id > ?")
+		} else {
+			where = append(where, "i.id < ?")
+		}
 		args = append(args, f.OffsetID)
 	}
 	if f.UpdatedSince > 0 {

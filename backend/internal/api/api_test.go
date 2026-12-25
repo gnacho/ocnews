@@ -337,7 +337,8 @@ func TestFeedAndSyncFlow(t *testing.T) {
 	}
 	firstID := itemsResp.Items[0].ID
 
-	// paginación: batchSize 2 + offset por id (cursor: items con id <= cursor)
+	// paginación: batchSize 2 + offset por id. El cursor es el último item que
+	// ya tiene el cliente, así que queda EXCLUIDO de la página siguiente (#130).
 	// OJO: capturar ids ANTES del siguiente decode (json.Unmarshal reutiliza
 	// el backing array del slice y pisaría page1).
 	code, body = e.do(t, "GET", "/items?type=3&getRead=true&batchSize=2", e.user, e.pass, nil)
@@ -354,8 +355,8 @@ func TestFeedAndSyncFlow(t *testing.T) {
 		t.Fatalf("página 2 con batchSize=2 debe tener 2 items, tengo %d", len(itemsResp.Items))
 	}
 	for _, it := range itemsResp.Items {
-		if it.ID > cursor {
-			t.Fatalf("offset devuelve items más nuevos que el cursor: %d > %d", it.ID, cursor)
+		if it.ID >= cursor {
+			t.Fatalf("la página 2 repite el cursor o va hacia atrás: %d >= %d", it.ID, cursor)
 		}
 	}
 
