@@ -14,11 +14,11 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
-    "@opencloud-eu/eslint-config": "^8.2.2",
-    "@opencloud-eu/extension-sdk": "^7.4.0",
-    "@opencloud-eu/tsconfig": "^7.4.0",
-    "@opencloud-eu/web-client": "^7.4.0",
-    "@opencloud-eu/web-pkg": "^7.4.0",
+    "@opencloud-eu/eslint-config": "^9.0.0",
+    "@opencloud-eu/extension-sdk": "^9.0.0",
+    "@opencloud-eu/tsconfig": "^9.0.0",
+    "@opencloud-eu/web-client": "^9.0.0",
+    "@opencloud-eu/web-pkg": "^9.0.0",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vitest/coverage-v8": "^4.1.12",
     "@vue/test-utils": "^2.6.0",
