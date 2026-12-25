@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { httpAuthenticated } = vi.hoisted(() => ({
@@ -269,5 +272,23 @@ describe('a request that is not proxied is reported, not swallowed', () => {
     const api = useNewsApi()
 
     await expect(api.exportOpml()).resolves.toMatchObject({ data: '<opml/>' })
+  })
+})
+
+describe('the misrouting message points somewhere real', () => {
+  // The first version of this message named deploy/README.md, copied over from
+  // a sibling repo where that file exists. It does not exist here, so the one
+  // message whose job is to say where to look said it wrong (gnacho/ocnews#114).
+  it('names a file that is actually in the repository', () => {
+    let message = ''
+    try {
+      assertJson('/x', '<html></html>', { 'content-type': 'text/html' })
+    } catch (e) {
+      message = (e as Error).message
+    }
+
+    const named = message.match(/see ([^)]+)\)/)?.[1]
+    expect(named).toBeTruthy()
+    expect(existsSync(resolve(__dirname, '../..', named as string))).toBe(true)
   })
 })
