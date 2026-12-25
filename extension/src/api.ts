@@ -292,8 +292,14 @@ export function useNewsApi() {
       return get(`/searches/${searchId}/items`, params) as Promise<{ items: Item[] }>
     },
     autoRead: (): Promise<{ rules: AutoReadRule[] }> => get('/auto-read'),
-    addAutoRead: (feedId: number, titlePattern: string) =>
-      client.httpAuthenticated.post(`${BASE}/auto-read`, { feedId, titlePattern }),
+    // Devuelve la regla creada (201): la lista no se recarga, porque esa
+    // segunda llamada era la que convertía un alta correcta en un error (#159).
+    addAutoRead: async (feedId: number, titlePattern: string): Promise<{ rule: AutoReadRule }> => {
+      const url = `${BASE}/auto-read`
+      const { data, headers } = await client.httpAuthenticated.post(url, { feedId, titlePattern })
+      assertJson(url, data, headers)
+      return data as { rule: AutoReadRule }
+    },
     deleteAutoRead: (ruleId: number) =>
       client.httpAuthenticated.delete(`${BASE}/auto-read/${ruleId}`),
     shareItem: async (itemId: number): Promise<{ share: { token: string; url: string } }> => {
