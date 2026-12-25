@@ -237,7 +237,7 @@ import {
 } from 'lucide-vue-next'
 import SettingsDialog from '../components/SettingsDialog.vue'
 import NoteList from '../components/NoteList.vue'
-import type { NavEntry } from '../lib/nav'
+import { buildNavEntries, type NavEntry } from '../lib/nav'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
 import FeedFilterDialog from '../components/FeedFilterDialog.vue'
@@ -399,109 +399,24 @@ const selection = computed<Selection>(() => {
 const podcastFeeds = computed(() => feeds.value.filter((f) => f.isPodcast))
 const podcastIds = computed(() => new Set(podcastFeeds.value.map((f) => f.id)))
 
-const navEntries = computed<NavEntry[]>(() => {
-  const byFolder = new Map<number, Feed[]>()
-  for (const f of feeds.value) {
-    const k = f.folderId ?? 0
-    byFolder.set(k, [...(byFolder.get(k) ?? []), f])
-  }
-  const entries: NavEntry[] = [
-    { key: 'all', kind: 'all', label: $gettext('All articles'), icon: Newspaper, sel: { kind: 'all' }, unread: totalUnread.value },
-    { key: 'starred', kind: 'starred', label: $gettext('Starred'), icon: Star, sel: { kind: 'starred' }, unread: starredCount.value },
-    { key: 'podcasts', kind: 'podcasts', label: $gettext('Podcasts'), icon: Podcast, sel: { kind: 'podcasts' }, unread: 0 }
-  ]
-  for (const ss of savedSearches.value) {
-    entries.push({
-      key: `search-${ss.id}`,
-      kind: 'search',
-      label: ss.name,
-      icon: Bookmark,
-      sel: { kind: 'all' },
-      unread: 0,
-      searchQuery: ss.query,
-      searchId: ss.id
-    })
-  }
-  for (const folder of folders.value) {
-    entries.push({
-      key: `folder-${folder.id}`,
-      kind: 'folder',
-      label: folder.name,
-      icon: FolderOpen,
-      sel: { kind: 'folder', id: folder.id },
-      unread: (byFolder.get(folder.id) ?? []).reduce((a, f) => a + f.unreadCount, 0)
-    })
-    for (const f of byFolder.get(folder.id) ?? []) {
-      entries.push({
-        key: `feed-${f.id}`,
-        kind: 'feed',
-        label: f.title,
-        icon: Rss,
-        sel: { kind: 'feed', id: f.id },
-        unread: f.unreadCount,
-        error: f.updateErrorCount > 0 ? f.lastUpdateError ?? `${f.updateErrorCount} errors` : undefined,
-        depth: 1,
-        favicon: f.faviconLink
-      })
-    }
-  }
-  // subcarpetas (#41): un nivel; su unread incluye sus feeds; el padre no
-  // duplica contadores (los feeds viven en la subcarpeta).
-  const rootFolders = folders.value.filter((fo) => !fo.parentId)
-  const childByParent = new Map<number, Folder[]>()
-  for (const fo of folders.value) {
-    if (!fo.parentId) continue
-    const k = fo.parentId
-    childByParent.set(k, [...(childByParent.get(k) ?? []), fo])
-  }
-  for (const folder of rootFolders) {
-    const children = childByParent.get(folder.id) ?? []
-    const childUnread = children.reduce(
-      (a, c) => a + (byFolder.get(c.id) ?? []).reduce((x, f) => x + f.unreadCount, 0),
-      0
-    )
-    const parentEntry = entries.find((e) => e.key === `folder-${folder.id}`)
-    if (parentEntry) parentEntry.unread += childUnread
-    for (const child of children) {
-      entries.push({
-        key: `folder-${child.id}`,
-        kind: 'folder',
-        label: child.name,
-        icon: FolderOpen,
-        sel: { kind: 'folder', id: child.id },
-        unread: (byFolder.get(child.id) ?? []).reduce((a, f) => a + f.unreadCount, 0),
-        depth: 1
-      })
-      for (const f of byFolder.get(child.id) ?? []) {
-        entries.push({
-          key: `feed-${f.id}`,
-          kind: 'feed',
-          label: f.title,
-          icon: Rss,
-          sel: { kind: 'feed', id: f.id },
-          unread: f.unreadCount,
-          error: f.updateErrorCount > 0 ? f.lastUpdateError ?? `${f.updateErrorCount} errors` : undefined,
-          depth: 2,
-          favicon: f.faviconLink
-        })
-      }
-    }
-  }
-  for (const f of byFolder.get(0) ?? []) {
-    entries.push({
-      key: `feed-${f.id}`,
-      kind: 'feed',
-      label: f.title,
-      icon: Rss,
-      sel: { kind: 'feed', id: f.id },
-      unread: f.unreadCount,
-      error: f.updateErrorCount > 0 ? f.lastUpdateError ?? `${f.updateErrorCount} errors` : undefined,
-      depth: 1,
-      favicon: f.faviconLink
-    })
-  }
-  return entries
-})
+const navEntries = computed<NavEntry[]>(() =>
+  buildNavEntries({
+    folders: folders.value,
+    feeds: feeds.value,
+    savedSearches: savedSearches.value,
+    totalUnread: totalUnread.value,
+    starredCount: starredCount.value,
+    icons: {
+      all: Newspaper,
+      starred: Star,
+      podcasts: Podcast,
+      search: Bookmark,
+      folder: FolderOpen,
+      feed: Rss
+    },
+    t: $gettext
+  })
+)
 
 async function toggleFull() {
   if (!detail.value) return

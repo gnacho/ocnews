@@ -1,0 +1,354 @@
+import { describe, expect, it } from 'vitest'
+
+import type { Feed, Folder, SavedSearch } from '../api'
+import { buildNavEntries, type NavEntry, type NavIcons } from './nav'
+
+// The icons are only carried through, so a marker per kind is enough and makes
+// it obvious when one is handed to the wrong entry.
+const icons = {
+  all: 'ICON_ALL',
+  starred: 'ICON_STARRED',
+  podcasts: 'ICON_PODCASTS',
+  search: 'ICON_SEARCH',
+  folder: 'ICON_FOLDER',
+  feed: 'ICON_FEED'
+} as unknown as NavIcons
+
+const t = (s: string) => `[${s}]`
+
+function feed(over: Partial<Feed> & { id: number }): Feed {
+  return {
+    url: `https://example.test/${over.id}`,
+    title: `Feed ${over.id}`,
+    faviconLink: '',
+    added: 0,
+    folderId: null,
+    unreadCount: 0,
+    ordering: 0,
+    link: '',
+    pinned: false,
+    updateErrorCount: 0,
+    lastUpdateError: null,
+    isPodcast: false,
+    ...over
+  } as Feed
+}
+
+function build(
+  folders: Folder[],
+  feeds: Feed[],
+  extra: { savedSearches?: SavedSearch[]; totalUnread?: number; starredCount?: number } = {}
+): NavEntry[] {
+  return buildNavEntries({
+    folders,
+    feeds,
+    savedSearches: extra.savedSearches ?? [],
+    totalUnread: extra.totalUnread ?? 0,
+    starredCount: extra.starredCount ?? 0,
+    icons,
+    t
+  })
+}
+
+/** What the sidebar actually renders: the order, the nesting and the label. */
+function outline(entries: NavEntry[]): string[] {
+  return entries.map((e) => `${'  '.repeat(e.depth ?? 0)}${e.label}`)
+}
+
+function keys(entries: NavEntry[]): string[] {
+  return entries.map((e) => e.key)
+}
+
+function duplicateKeys(entries: NavEntry[]): string[] {
+  const seen = keys(entries)
+  return [...new Set(seen.filter((k, i) => seen.indexOf(k) !== i))]
+}
+
+describe('the three fixed entries', () => {
+  it('come first, in order, translated', () => {
+    const entries = build([], [])
+    expect(outline(entries)).toEqual(['[All articles]', '[Starred]', '[Podcasts]'])
+    expect(keys(entries)).toEqual(['all', 'starred', 'podcasts'])
+  })
+
+  it('carry the counts they are given', () => {
+    const entries = build([], [], { totalUnread: 42, starredCount: 7 })
+    expect(entries[0].unread).toBe(42)
+    expect(entries[1].unread).toBe(7)
+    // Podcasts has no count of its own; showing the feed total there would be
+    // wrong, since it is a view over feeds already counted elsewhere.
+    expect(entries[2].unread).toBe(0)
+  })
+
+  it('each get their own icon', () => {
+    const entries = build([], [])
+    expect(entries.map((e) => e.icon)).toEqual(['ICON_ALL', 'ICON_STARRED', 'ICON_PODCASTS'])
+  })
+
+  it('select what their name says', () => {
+    const entries = build([], [])
+    expect(entries.map((e) => e.sel)).toEqual([
+      { kind: 'all' },
+      { kind: 'starred' },
+      { kind: 'podcasts' }
+    ])
+  })
+})
+
+describe('saved searches', () => {
+  const searches = [
+    { id: 1, name: 'Rust releases', query: 'rust release' },
+    { id: 2, name: 'Outages', query: 'outage' }
+  ] as SavedSearch[]
+
+  it('come after the fixed entries, in the order given', () => {
+    const entries = build([], [], { savedSearches: searches })
+    expect(outline(entries).slice(3)).toEqual(['Rust releases', 'Outages'])
+  })
+
+  it('read across everything, with the query as the filter', () => {
+    const [search] = build([], [], { savedSearches: searches }).slice(3)
+    expect(search.sel).toEqual({ kind: 'all' })
+    expect(search.searchQuery).toBe('rust release')
+    expect(search.searchId).toBe(1)
+  })
+
+  it('are not a folder, so they are not indented', () => {
+    const [search] = build([], [], { savedSearches: searches }).slice(3)
+    expect(search.depth).toBeUndefined()
+    expect(search.kind).toBe('search')
+  })
+})
+
+describe('folders and their feeds', () => {
+  it('puts each feed under its folder, indented one level', () => {
+    const entries = build(
+      [{ id: 1, name: 'Noticias' } as Folder],
+      [feed({ id: 10, folderId: 1, title: 'El Diario' })]
+    )
+    expect(outline(entries).slice(3)).toEqual(['Noticias', '  El Diario'])
+  })
+
+  it('sums the unread of the feeds it holds', () => {
+    const entries = build(
+      [{ id: 1, name: 'Noticias' } as Folder],
+      [
+        feed({ id: 10, folderId: 1, unreadCount: 3 }),
+        feed({ id: 11, folderId: 1, unreadCount: 4 })
+      ]
+    )
+    expect(entries[3].unread).toBe(7)
+  })
+
+  it('shows an empty folder with nothing under it', () => {
+    const entries = build([{ id: 1, name: 'Vacia' } as Folder], [])
+    expect(outline(entries).slice(3)).toEqual(['Vacia'])
+    expect(entries[3].unread).toBe(0)
+  })
+
+  it('puts feeds with no folder at the end', () => {
+    const entries = build(
+      [{ id: 1, name: 'Noticias' } as Folder],
+      [feed({ id: 10, folderId: 1, title: 'Dentro' }), feed({ id: 11, folderId: null, title: 'Suelto' })]
+    )
+    expect(outline(entries).slice(3)).toEqual(['Noticias', '  Dentro', '  Suelto'])
+  })
+
+  it('carries the favicon, which the byline uses', () => {
+    const entries = build([], [feed({ id: 10, faviconLink: 'https://example.test/i.png' })])
+    expect(entries[3].favicon).toBe('https://example.test/i.png')
+  })
+})
+
+describe('a feed that is failing to update', () => {
+  it('says what went wrong', () => {
+    const entries = build([], [feed({ id: 10, updateErrorCount: 3, lastUpdateError: 'dns failure' })])
+    expect(entries[3].error).toBe('dns failure')
+  })
+
+  it('counts the failures when it does not know what went wrong', () => {
+    const entries = build([], [feed({ id: 10, updateErrorCount: 3, lastUpdateError: null })])
+    expect(entries[3].error).toBe('3 errors')
+  })
+
+  it('says nothing while it is working', () => {
+    const entries = build([], [feed({ id: 10, updateErrorCount: 0, lastUpdateError: 'stale message' })])
+    // A message left over from an error that has since cleared must not keep
+    // the feed marked as broken.
+    expect(entries[3].error).toBeUndefined()
+  })
+})
+
+describe('subfolders', () => {
+  const tree = [
+    { id: 1, name: 'Tecnologia', parentId: null },
+    { id: 2, name: 'Rust', parentId: 1 }
+  ] as Folder[]
+
+  it('appears once, under its parent', () => {
+    // #122: it used to be emitted by the loop over every folder and again by
+    // the subfolder pass, so it showed up twice with the same key.
+    const entries = build(tree, [feed({ id: 10, folderId: 2, title: 'TWiR', unreadCount: 5 })])
+    expect(outline(entries).slice(3)).toEqual(['Tecnologia', '  Rust', '    TWiR'])
+    expect(duplicateKeys(entries)).toEqual([])
+  })
+
+  it('never produces a duplicate key, whatever the shape', () => {
+    const entries = build(
+      [
+        { id: 1, name: 'A', parentId: null },
+        { id: 2, name: 'B', parentId: null },
+        { id: 3, name: 'A1', parentId: 1 },
+        { id: 4, name: 'A2', parentId: 1 },
+        { id: 5, name: 'B1', parentId: 2 }
+      ] as Folder[],
+      [
+        feed({ id: 10, folderId: 1 }),
+        feed({ id: 11, folderId: 3 }),
+        feed({ id: 12, folderId: 4 }),
+        feed({ id: 13, folderId: 5 }),
+        feed({ id: 14, folderId: null })
+      ]
+    )
+    expect(duplicateKeys(entries)).toEqual([])
+    expect(new Set(keys(entries)).size).toBe(entries.length)
+  })
+
+  it('sits directly below its own parent, not after an unrelated one', () => {
+    // The other half of #122: the nested copies used to be pushed in a block
+    // after every root folder, so an indented child rendered under whichever
+    // folder happened to precede it. Indentation is all the sidebar has to
+    // express nesting, so that pointed at the wrong parent.
+    const entries = build(
+      [
+        { id: 1, name: 'Tecnologia', parentId: null },
+        { id: 2, name: 'Prensa', parentId: null },
+        { id: 3, name: 'Rust', parentId: 1 },
+        { id: 4, name: 'Local', parentId: 2 }
+      ] as Folder[],
+      [feed({ id: 30, folderId: 3, title: 'TWiR' }), feed({ id: 40, folderId: 4, title: 'Diario Local' })]
+    )
+
+    expect(outline(entries).slice(3)).toEqual([
+      'Tecnologia',
+      '  Rust',
+      '    TWiR',
+      'Prensa',
+      '  Local',
+      '    Diario Local'
+    ])
+  })
+
+  it('comes after the parent own feeds, not before them', () => {
+    const entries = build(tree, [
+      feed({ id: 10, folderId: 1, title: 'LWN' }),
+      feed({ id: 20, folderId: 2, title: 'TWiR' })
+    ])
+    expect(outline(entries).slice(3)).toEqual(['Tecnologia', '  LWN', '  Rust', '    TWiR'])
+  })
+
+  it('adds its unread to the parent without counting anything twice', () => {
+    const entries = build(tree, [
+      feed({ id: 10, folderId: 1, unreadCount: 3 }),
+      feed({ id: 20, folderId: 2, unreadCount: 5 })
+    ])
+    const [parent, , child] = entries.slice(3)
+    expect(parent.unread).toBe(8)
+    expect(child.unread).toBe(5)
+  })
+
+  it('leaves the parent counting only its own when the subfolder is empty', () => {
+    const entries = build(tree, [feed({ id: 10, folderId: 1, unreadCount: 3 })])
+    expect(entries[3].unread).toBe(3)
+  })
+
+  it('sends a third level back to the top instead of losing it', () => {
+    // The sidebar is one level deep, so a grandchild has nowhere to go. Caught
+    // while writing these tests: the first attempt walked only the children of
+    // top-level folders, which made C and its feeds vanish from the sidebar
+    // altogether. The old code at least showed it, and so does this.
+    const entries = build(
+      [
+        { id: 1, name: 'A', parentId: null },
+        { id: 2, name: 'B', parentId: 1 },
+        { id: 3, name: 'C', parentId: 2 }
+      ] as Folder[],
+      [feed({ id: 10, folderId: 3, title: 'Dentro de C', unreadCount: 4 })]
+    )
+
+    expect(outline(entries).slice(3)).toEqual(['A', '  B', 'C', '  Dentro de C'])
+    expect(duplicateKeys(entries)).toEqual([])
+    // And its articles are still reachable, which is the part that matters.
+    expect(entries.find((e) => e.label === 'C')!.unread).toBe(4)
+  })
+})
+
+describe('a subfolder whose parent is missing', () => {
+  const orphan = [{ id: 2, name: 'Rust', parentId: 99 }] as Folder[]
+
+  it('is still shown, at the top level', () => {
+    // Keeping this was the point of the note in #122: filtering the top level
+    // down to `!parentId` alone would drop the folder and its feeds from the
+    // sidebar entirely, which is worse than the duplication being fixed.
+    const entries = build(orphan, [feed({ id: 10, folderId: 2, title: 'TWiR' })])
+    expect(outline(entries).slice(3)).toEqual(['Rust', '  TWiR'])
+  })
+
+  it('keeps its unread, so the articles are not hidden either', () => {
+    const entries = build(orphan, [feed({ id: 10, folderId: 2, unreadCount: 5 })])
+    expect(entries[3].unread).toBe(5)
+  })
+
+  it('is not indented, because there is nothing above it to be inside of', () => {
+    expect(build(orphan, [])[3].depth).toBeUndefined()
+  })
+})
+
+describe('what the whole sidebar looks like', () => {
+  it('reads top to bottom in the documented order', () => {
+    const entries = build(
+      [
+        { id: 1, name: 'Tecnologia', parentId: null },
+        { id: 2, name: 'Rust', parentId: 1 },
+        { id: 3, name: 'Prensa', parentId: null }
+      ] as Folder[],
+      [
+        feed({ id: 10, folderId: 1, title: 'LWN' }),
+        feed({ id: 20, folderId: 2, title: 'TWiR' }),
+        feed({ id: 30, folderId: 3, title: 'El Diario' }),
+        feed({ id: 40, folderId: null, title: 'Sin carpeta' })
+      ],
+      {
+        savedSearches: [{ id: 1, name: 'Guardada', query: 'q' }] as SavedSearch[],
+        totalUnread: 9,
+        starredCount: 2
+      }
+    )
+
+    expect(outline(entries)).toEqual([
+      '[All articles]',
+      '[Starred]',
+      '[Podcasts]',
+      'Guardada',
+      'Tecnologia',
+      '  LWN',
+      '  Rust',
+      '    TWiR',
+      'Prensa',
+      '  El Diario',
+      '  Sin carpeta'
+    ])
+    expect(duplicateKeys(entries)).toEqual([])
+  })
+
+  it('shows just the three fixed entries for an empty account', () => {
+    expect(build([], [])).toHaveLength(3)
+  })
+
+  it('does not mind feeds pointing at a folder that is gone', () => {
+    // The feed is not in any folder's bucket, so it is simply not drawn rather
+    // than crashing the sidebar.
+    const entries = build([{ id: 1, name: 'Noticias' } as Folder], [feed({ id: 10, folderId: 77 })])
+    expect(outline(entries).slice(3)).toEqual(['Noticias'])
+  })
+})

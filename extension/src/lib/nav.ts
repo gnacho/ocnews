@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 
-import type { Selection } from '../api'
+import type { Feed, Folder, SavedSearch, Selection } from '../api'
 
 export interface NavEntry {
   key: string
@@ -14,4 +14,162 @@ export interface NavEntry {
   favicon?: string
   searchQuery?: string
   searchId?: number
+}
+
+/** The icons the sidebar draws, passed in so this file stays free of them. */
+export interface NavIcons {
+  all: Component
+  starred: Component
+  podcasts: Component
+  search: Component
+  folder: Component
+  feed: Component
+}
+
+export interface NavInput {
+  folders: Folder[]
+  feeds: Feed[]
+  savedSearches: SavedSearch[]
+  totalUnread: number
+  starredCount: number
+  icons: NavIcons
+  /** Translator, so the three fixed labels come out in the user's language. */
+  t: (s: string) => string
+}
+
+/** Feeds with no folder are collected under this key. */
+const NO_FOLDER = 0
+
+function feedError(feed: Feed): string | undefined {
+  if (feed.updateErrorCount <= 0) return undefined
+  return feed.lastUpdateError ?? `${feed.updateErrorCount} errors`
+}
+
+function unreadOf(feeds: Feed[]): number {
+  return feeds.reduce((total, feed) => total + feed.unreadCount, 0)
+}
+
+/**
+ * Builds the sidebar, top to bottom: the three fixed entries, the saved
+ * searches, then each root folder with its feeds and its subfolders, and
+ * finally the feeds that belong to no folder.
+ *
+ * A folder counts as a root when it has no parent, and also when its parent
+ * is not in the list at all. That second case matters: without it such a
+ * folder belongs to no branch and disappears from the sidebar along with its
+ * feeds, which is worse than showing it at the top (#122).
+ */
+export function buildNavEntries(input: NavInput): NavEntry[] {
+  const { folders, feeds, savedSearches, icons, t } = input
+
+  const feedsByFolder = new Map<number, Feed[]>()
+  for (const feed of feeds) {
+    const key = feed.folderId ?? NO_FOLDER
+    feedsByFolder.set(key, [...(feedsByFolder.get(key) ?? []), feed])
+  }
+  const folderFeeds = (id: number) => feedsByFolder.get(id) ?? []
+
+  const byId = new Map(folders.map((f) => [f.id, f]))
+  const parentOf = (folder: Folder) =>
+    folder.parentId ? byId.get(folder.parentId) : undefined
+
+  // A folder is drawn as a child only when its parent is itself at the top
+  // level. Everything else goes to the top: a folder whose parent is missing,
+  // and a third level, which the one-deep sidebar has no room for. Dropping
+  // either would hide those folders and their feeds outright.
+  const isChild = (folder: Folder) => {
+    const parent = parentOf(folder)
+    return parent !== undefined && parentOf(parent) === undefined
+  }
+  const isTopLevel = (folder: Folder) => !isChild(folder)
+
+  const childrenOf = new Map<number, Folder[]>()
+  for (const folder of folders) {
+    if (!isChild(folder)) continue
+    const parent = folder.parentId as number
+    childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), folder])
+  }
+
+  const feedEntry = (feed: Feed, depth: number): NavEntry => ({
+    key: `feed-${feed.id}`,
+    kind: 'feed',
+    label: feed.title,
+    icon: icons.feed,
+    sel: { kind: 'feed', id: feed.id },
+    unread: feed.unreadCount,
+    error: feedError(feed),
+    depth,
+    favicon: feed.faviconLink
+  })
+
+  const folderEntry = (folder: Folder, unread: number, depth?: number): NavEntry => ({
+    key: `folder-${folder.id}`,
+    kind: 'folder',
+    label: folder.name,
+    icon: icons.folder,
+    sel: { kind: 'folder', id: folder.id },
+    unread,
+    ...(depth === undefined ? {} : { depth })
+  })
+
+  const entries: NavEntry[] = [
+    {
+      key: 'all',
+      kind: 'all',
+      label: t('All articles'),
+      icon: icons.all,
+      sel: { kind: 'all' },
+      unread: input.totalUnread
+    },
+    {
+      key: 'starred',
+      kind: 'starred',
+      label: t('Starred'),
+      icon: icons.starred,
+      sel: { kind: 'starred' },
+      unread: input.starredCount
+    },
+    {
+      key: 'podcasts',
+      kind: 'podcasts',
+      label: t('Podcasts'),
+      icon: icons.podcasts,
+      sel: { kind: 'podcasts' },
+      unread: 0
+    }
+  ]
+
+  for (const search of savedSearches) {
+    entries.push({
+      key: `search-${search.id}`,
+      kind: 'search',
+      label: search.name,
+      icon: icons.search,
+      // A saved search reads across everything; the query is what narrows it.
+      sel: { kind: 'all' },
+      unread: 0,
+      searchQuery: search.query,
+      searchId: search.id
+    })
+  }
+
+  for (const folder of folders.filter(isTopLevel)) {
+    const children = childrenOf.get(folder.id) ?? []
+    // The parent shows its own unread plus its children's. The feeds live in
+    // the subfolder, so nothing is counted twice.
+    const ownUnread = unreadOf(folderFeeds(folder.id))
+    const childUnread = children.reduce((total, c) => total + unreadOf(folderFeeds(c.id)), 0)
+
+    entries.push(folderEntry(folder, ownUnread + childUnread))
+    for (const feed of folderFeeds(folder.id)) entries.push(feedEntry(feed, 1))
+
+    for (const child of children) {
+      entries.push(folderEntry(child, unreadOf(folderFeeds(child.id)), 1))
+      for (const feed of folderFeeds(child.id)) entries.push(feedEntry(feed, 2))
+    }
+  }
+
+  for (const feed of folderFeeds(NO_FOLDER)) entries.push(feedEntry(feed, 1))
+
+  return entries
 }
