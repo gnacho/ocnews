@@ -1,0 +1,58 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /extension
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      extension-minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+      # The @opencloud-eu packages are one release train and move together.
+      # Ungrouped in ocphotos, 8.3.0 -> 9.0.0 arrived as five separate pull
+      # requests, each regenerating the lockfile on its own, and one of them
+      # never arrived at all because open-pull-requests-limit is 5.
+      opencloud-major:
+        patterns:
+          - '@opencloud-eu/*'
+        update-types:
+          - major
+
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      backend-minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  # This is the one that matters for #196. ocphotos has had it since October
+  # and its actions are current without anyone looking; this repo did not, and
+  # release.yml sat on Node 20 until a release annotated it.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions:
+        patterns:
+          - '*'

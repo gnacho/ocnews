@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'npm'
@@ -52,14 +52,14 @@ jobs:
             exit 1
           fi
           mkdir -p "apps/${APP}"
-          cp -r extension/dist/. "apps/${APP}/"
+          cp -R extension/dist/. "apps/${APP}/"
           cd apps
           zip -r "../${APP}-${VERSION}.zip" "${APP}/"
           cd ..
-          ls -la *.zip
+          ls -la ./*.zip
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: '*.zip'
           generate_release_notes: true
