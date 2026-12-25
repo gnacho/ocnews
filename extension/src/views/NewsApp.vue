@@ -258,7 +258,7 @@ import {
   scraperForm as scraperForm_
 } from '../lib/feedDialog'
 import { credentialsRequest } from '../lib/credentials'
-import { markReadRequest } from '../lib/markRead'
+import { markReadItems, markReadRequest } from '../lib/markRead'
 import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
 import {
@@ -761,6 +761,16 @@ async function loadMore() {
 }
 
 async function markAllRead() {
+  await markReadFor(selection.value)
+}
+
+/**
+ * Marca como leído lo que haya en `target`, venga del botón de la cabecera o
+ * del menú de la barra lateral. El menú lo hacía con su propia copia de la
+ * llamada y SIN nada que recogiera el fallo: marcar y que no pasara nada
+ * visible era indistinguible de marcar bien (#168).
+ */
+async function markReadFor(target: Selection) {
   const outcome = await applyChange(
     async () => {
       // El ámbito depende de dónde estés: llamar siempre al de toda la cuenta
@@ -769,9 +779,9 @@ async function markAllRead() {
       //
       // currentNewest() va aquí dentro: si no se puede saber por dónde cortar,
       // no se ha marcado nada, y eso sí es un fallo del marcado.
-      const request = markReadRequest(selection.value, {
+      const request = markReadRequest(target, {
         newestItemId: await currentNewest(),
-        items: items.value
+        items: markReadItems(target, { selection: selection.value, items: items.value })
       })
       switch (request.kind) {
         case 'feed':
@@ -1151,11 +1161,7 @@ async function toggleShare() {
 
 async function markEntryRead(entry: NavEntry) {
   openMenu.value = ''
-  const newest = await currentNewest()
-  if (entry.kind === 'feed') await api.markFeedRead((entry.sel as { id: number }).id, newest)
-  if (entry.kind === 'folder') await api.markFolderRead((entry.sel as { id: number }).id, newest)
-  await loadSidebar()
-  await loadItems()
+  await markReadFor(entry.sel)
 }
 
 async function currentNewest(): Promise<number> {

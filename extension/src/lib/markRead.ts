@@ -1,5 +1,7 @@
 import type { Item, Selection } from '../api'
 
+import { sameSelection } from './selection'
+
 // Marcar todo como leído depende de DÓNDE estás, y el botón de la lista lo
 // ignoraba: llamaba siempre a POST /items/read, que es de toda la cuenta, así
 // que leyendo un feed se marcaban leídos artículos de feeds que no habías
@@ -54,4 +56,21 @@ export function markReadRequest(
   // hace que el compilador avise si aparece una selección nueva.
   const unhandled: never = selection
   return unhandled
+}
+
+/**
+ * Qué artículos cargados sirven para marcar `target`.
+ *
+ * Destacados y podcasts no tienen ámbito en el servidor y se marcan por id,
+ * tomados de la lista en pantalla - que es la de la selección ACTUAL. Marcar
+ * desde el menú de otra entrada no puede usarla: serían los artículos de otro
+ * sitio. Hoy el menú solo ofrece "marcar todo como leído" en feeds y carpetas,
+ * donde el corte lo da `newestItemId` y esto no se mira, pero dejarlo
+ * implícito era una trampa esperando a la primera entrada nueva (#168).
+ */
+export function markReadItems(
+  target: Selection,
+  onScreen: { selection: Selection; items: Item[] }
+): Item[] {
+  return sameSelection(target, onScreen.selection) ? onScreen.items : []
 }
