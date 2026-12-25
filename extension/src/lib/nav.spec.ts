@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Feed, Folder, SavedSearch } from '../api'
-import { buildNavEntries, type NavEntry, type NavIcons } from './nav'
+import { buildNavEntries, headerUnread, type NavEntry, type NavIcons } from './nav'
 
 // The icons are only carried through, so a marker per kind is enough and makes
 // it obvious when one is handed to the wrong entry.
@@ -350,5 +350,85 @@ describe('what the whole sidebar looks like', () => {
     // than crashing the sidebar.
     const entries = build([{ id: 1, name: 'Noticias' } as Folder], [feed({ id: 10, folderId: 77 })])
     expect(outline(entries).slice(3)).toEqual(['Noticias'])
+  })
+})
+
+describe('the unread count of the podcasts entry', () => {
+  it('adds up the podcast feeds', () => {
+    const entries = build(
+      [],
+      [
+        feed({ id: 10, isPodcast: true, unreadCount: 4 }),
+        feed({ id: 11, isPodcast: false, unreadCount: 100 }),
+        feed({ id: 12, isPodcast: true, unreadCount: 3 })
+      ]
+    )
+    expect(entries.find((e) => e.kind === 'podcasts')?.unread).toBe(7)
+  })
+
+  it('leaves out the feeds that are not podcasts', () => {
+    const entries = build([], [feed({ id: 10, isPodcast: false, unreadCount: 100 })])
+    expect(entries.find((e) => e.kind === 'podcasts')?.unread).toBe(0)
+  })
+
+  it('is zero with no feeds at all', () => {
+    expect(build([], []).find((e) => e.kind === 'podcasts')?.unread).toBe(0)
+  })
+
+  it('counts a podcast feed inside a folder too', () => {
+    // The sum is over every podcast feed, wherever it is filed.
+    const entries = build(
+      [{ id: 1, name: 'Audio' } as Folder],
+      [feed({ id: 10, folderId: 1, isPodcast: true, unreadCount: 5 })]
+    )
+    expect(entries.find((e) => e.kind === 'podcasts')?.unread).toBe(5)
+  })
+})
+
+describe('headerUnread', () => {
+  const loaded = [{ unread: true }, { unread: false }, { unread: true }]
+
+  function entryOf(kind: NavEntry['kind'], unread: number): NavEntry {
+    return { key: 'k', kind, label: 'l', icon: icons.all, sel: { kind: 'all' }, unread }
+  }
+
+  it('reads the number the sidebar shows, not the loaded articles', () => {
+    // #138: counting the loaded list capped the header at the page size, so a
+    // feed with 60 unread showed 50 next to a sidebar row showing 60.
+    for (const kind of ['all', 'starred', 'podcasts', 'feed', 'folder'] as const) {
+      expect(headerUnread(entryOf(kind, 60), loaded)).toBe(60)
+    }
+  })
+
+  it('counts the loaded results for a saved search', () => {
+    // A search has no server-side count and is not paginated - 100 come back
+    // at once - so this is exact rather than a cap.
+    expect(headerUnread(entryOf('search', 0), loaded)).toBe(2)
+  })
+
+  it('ignores the entry number for a search, and the loaded list for the rest', () => {
+    expect(headerUnread(entryOf('search', 99), loaded)).toBe(2)
+    expect(headerUnread(entryOf('feed', 0), loaded)).toBe(0)
+  })
+
+  it('shows nothing when no entry matches', () => {
+    // A deleted feed still named in the URL matches no entry; no badge is
+    // better than a number for a scope that is not there.
+    expect(headerUnread(undefined, loaded)).toBe(0)
+  })
+
+  it('counts nothing for a search with an empty list', () => {
+    expect(headerUnread(entryOf('search', 0), [])).toBe(0)
+  })
+
+  it('treats a missing unread flag as read', () => {
+    expect(headerUnread(entryOf('search', 0), [{}, { unread: true }])).toBe(1)
+  })
+
+  it('refuses a kind it does not know rather than reporting zero', () => {
+    // The guard is for data drift, not for the compiler alone: a kind that
+    // reached here at runtime would otherwise fall out as a silent 0.
+    const alien = { key: 'k', kind: 'playlist', label: 'l', icon: icons.all, sel: { kind: 'all' }, unread: 7 }
+    expect(() => headerUnread(alien as unknown as NavEntry, loaded)).toThrow(/unknown nav entry kind/)
   })
 })

@@ -135,7 +135,10 @@ export function buildNavEntries(input: NavInput): NavEntry[] {
       label: t('Podcasts'),
       icon: icons.podcasts,
       sel: { kind: 'podcasts' },
-      unread: 0
+      // Was a flat 0, so the row never showed a badge and the list header had
+      // nothing to read either, even though the number is a sum over feeds
+      // already in hand (#138).
+      unread: unreadOf(input.feeds.filter((feed) => feed.isPodcast))
     }
   ]
 
@@ -172,4 +175,35 @@ export function buildNavEntries(input: NavInput): NavEntry[] {
   for (const feed of folderFeeds(NO_FOLDER)) entries.push(feedEntry(feed, 1))
 
   return entries
+}
+
+/**
+ * El número que va junto al título de la lista.
+ *
+ * Sale de la misma entrada que resalta la barra lateral, no de un recuento
+ * aparte: contar los artículos cargados daba como mucho 50 y chocaba con el
+ * número del servidor que la barra lateral enseña al lado para lo mismo (#138).
+ *
+ * Las búsquedas guardadas son la excepción porque el servidor no da un recuento
+ * y además no se paginan: se piden 100 de una vez, así que contar lo que hay en
+ * pantalla es exacto mientras no se pase de ahí.
+ */
+export function headerUnread(entry: NavEntry | undefined, loaded: Array<{ unread?: boolean }>): number {
+  if (!entry) return 0
+  switch (entry.kind) {
+    case 'search':
+      return loaded.filter((item) => item.unread).length
+    case 'all':
+    case 'starred':
+    case 'podcasts':
+    case 'feed':
+    case 'folder':
+      return entry.unread
+    default: {
+      // Una clase de entrada nueva es un error de compilación aquí, no un
+      // recuento que sale a cero sin que nadie se entere.
+      const unhandled: never = entry.kind
+      throw new Error(`unknown nav entry kind: ${String(unhandled)}`)
+    }
+  }
 }

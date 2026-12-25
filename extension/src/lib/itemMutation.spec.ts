@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import type { ItemApi } from './itemMutation'
+import type { ItemApi, ItemCall } from './itemMutation'
 import {
   applyOptimistic,
   performItemCall,
@@ -108,6 +108,15 @@ describe('performItemCall', () => {
   it('calls nothing at all for none', async () => {
     const api = fakeApi()
     await performItemCall(api, 'none', 7)
+    expect(api.calls).toEqual([])
+  })
+
+  it('refuses a call it does not know rather than resolving quietly', () => {
+    // The guard is for runtime drift, not only for the compiler: an unknown
+    // call must not look like a successful no-op, because applyOptimistic
+    // would then keep the optimistic state with nothing behind it.
+    const api = fakeApi()
+    expect(() => performItemCall(api, 'archive' as ItemCall, 1)).toThrow(/unknown item call/)
     expect(api.calls).toEqual([])
   })
 })

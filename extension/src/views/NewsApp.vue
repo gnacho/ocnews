@@ -238,7 +238,7 @@ import {
 import SettingsDialog from '../components/SettingsDialog.vue'
 import NoteList from '../components/NoteList.vue'
 import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '../lib/apiError'
-import { buildNavEntries, type NavEntry } from '../lib/nav'
+import { buildNavEntries, headerUnread, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
 import { BATCH, effectiveReadState, fetchSelection, mergePage } from '../lib/itemQuery'
 import {
@@ -452,9 +452,6 @@ const detailBody = computed(() => {
 })
 
 const totalUnread = computed(() => feeds.value.reduce((a, f) => a + f.unreadCount, 0))
-const unreadCount = computed(() =>
-  selection.value.kind === 'starred' ? starredCount.value : items.value.filter((i) => i.unread).length
-)
 // Una sola respuesta a "qué está seleccionado": el resalte de la barra lateral
 // y el título de la cabecera salen de aquí, no de dos cálculos que discrepan (#127).
 const activeNavEntry = computed(() =>
@@ -463,6 +460,10 @@ const activeNavEntry = computed(() =>
 
 const activeEntryKey = computed(() => activeNavEntry.value?.key ?? '')
 const currentTitle = computed(() => activeNavEntry.value?.label ?? $gettext('News'))
+// El número de la cabecera sale de la misma entrada que resalta la barra
+// lateral: contar los artículos cargados daba como mucho 50 y chocaba con el
+// número del servidor que se ve al lado (#138).
+const unreadCount = computed(() => headerUnread(activeNavEntry.value, items.value))
 
 function select(entry: NavEntry) {
   detail.value = null
