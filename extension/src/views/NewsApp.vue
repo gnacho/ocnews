@@ -1467,11 +1467,12 @@ async function saveScraper() {
   }
 }
 
-async function openRetention(entry: NavEntry) {  openMenu.value = ''
+async function openRetention(entry: NavEntry) {
+  openMenu.value = ''
   const f = entryFeed(entry)
   if (!f) return
-  // La retención es la peor de las cinco: 0 no es \"sin retención\", es \"usa la
-  // global\" (90 días por defecto), así que guardarlo por error BORRA artículos.
+  // La retención es la peor de las cinco: 0 no es "sin retención", es "usa la
+  // global" (90 días por defecto), así que guardarlo por error BORRA artículos.
   const loaded = await loadDialog(() => api.getRetention(f.id), (res) => res.retentionDays ?? 0)
   if (loaded.kind === 'failed') {
     notice.value = failure($gettext('Could not load retention: ') + apiErrorDetail(loaded.error))

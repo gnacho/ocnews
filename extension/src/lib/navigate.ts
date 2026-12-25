@@ -12,7 +12,7 @@ export type SelectRequest =
    * Cualquier otra entrada: se va a su ruta.
    *
    * `clearSearch` dice si había una búsqueda en marcha que hay que quitar;
-   * pinchar un feed significa \"enséñame esto\", y dejarla puesta hacía que la
+   * pinchar un feed significa "enséñame esto", y dejarla puesta hacía que la
    * cabecera y la lista contaran cosas distintas.
    */
   | { kind: 'navigate'; path: string; clearSearch: boolean }

@@ -156,7 +156,7 @@ describe('applyOptimistic', () => {
 
   it('restores the exact previous value, not a hardcoded one', async () => {
     // undefined is not false. Reverting to false would turn a missing flag
-    // into a present one, which then renders as an explicit \"not starred\".
+    // into a present one, which then renders as an explicit "not starred".
     const item: { starred?: boolean } = {}
     await applyOptimistic(item, starPlan(item), () => Promise.reject(new Error('x')))
     expect(item.starred).toBeUndefined()
