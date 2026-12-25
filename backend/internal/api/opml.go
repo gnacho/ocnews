@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -129,12 +130,24 @@ type importedFeed struct {
 	FolderName string
 }
 
+// maxOPMLBytes: tamaño máximo aceptado al importar. Son miles de suscripciones;
+// pasarse se contesta con 413 y no con un fichero medio leído.
+const maxOPMLBytes = 4 << 20
+
+var (
+	errNotOPML = errors.New("no es un documento OPML")
+	errNoFeeds = errors.New("el OPML no trae ninguna suscripción")
+)
+
 // parseOPML extrae feeds (y su carpeta contenedora) de un documento OPML.
 // Tolerante: carpetas anidadas se aplanan (el modelo solo tiene 1 nivel).
-func parseOPML(body []byte) []importedFeed {
+func parseOPML(body []byte) ([]importedFeed, error) {
 	var doc opmlDoc
 	if err := xml.Unmarshal(body, &doc); err != nil {
-		return nil
+		// Se distingue de "no trae feeds": son dos cosas distintas que el
+		// usuario puede arreglar de formas distintas, y las dos contestaban
+		// "cuerpo de la petición no válido" (#153).
+		return nil, errNotOPML
 	}
 	var out []importedFeed
 	var walk func(outlines []opmlOutline, folder string)
@@ -153,7 +166,10 @@ func parseOPML(body []byte) []importedFeed {
 		}
 	}
 	walk(doc.Outlines, "")
-	return out
+	if len(out) == 0 {
+		return nil, errNoFeeds
+	}
+	return out, nil
 }
 
 // importOPML: POST /import/opml — importa suscripciones (crea carpetas,
@@ -161,14 +177,25 @@ func parseOPML(body []byte) []importedFeed {
 // tener next_update=0).
 func (s *Server) importOPML(w http.ResponseWriter, r *http.Request) {
 	u := user(r)
-	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	// Un byte de más que el límite: así se sabe que se pasó en vez de entregar
+	// un XML cortado por la mitad, que luego no parsea y se reportaba como
+	// fichero inválido (#153).
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxOPMLBytes+1))
 	if err != nil {
 		errorStatus(w, r, http.StatusUnprocessableEntity, "invalid_body")
 		return
 	}
-	imports := parseOPML(body)
-	if len(imports) == 0 {
-		errorStatus(w, r, http.StatusUnprocessableEntity, "invalid_body")
+	if len(body) > maxOPMLBytes {
+		errorStatus(w, r, http.StatusRequestEntityTooLarge, "opml_too_large")
+		return
+	}
+	imports, err := parseOPML(body)
+	if err != nil {
+		key := "opml_no_feeds"
+		if errors.Is(err, errNotOPML) {
+			key = "opml_not_opml"
+		}
+		errorStatus(w, r, http.StatusUnprocessableEntity, key)
 		return
 	}
 

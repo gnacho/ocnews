@@ -155,3 +155,67 @@ func TestUpdaterFeedsAll(t *testing.T) {
 		t.Fatalf("cleanup/before: %d", code)
 	}
 }
+
+// TestOPMLImportRejections: las tres causas por las que un import se rechaza
+// contestaban todas "cuerpo de la petición no válido", que además es falso: la
+// petición estaba perfectamente formada, lo que no servía era el fichero (#153).
+func TestOPMLImportRejections(t *testing.T) {
+	e := newTestEnv(t, &fakeFetcher{})
+
+	post := func(t *testing.T, payload string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", e.ts.URL+Base+"/import/opml", strings.NewReader(payload))
+		req.SetBasicAuth(e.user, e.pass)
+		resp, err := e.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+
+	cases := []struct {
+		name    string
+		payload string
+		status  int
+		code    string
+	}{
+		{"no es xml", "esto no es un opml", http.StatusUnprocessableEntity, "opml_not_opml"},
+		{
+			"xml valido sin suscripciones",
+			`<?xml version="1.0"?><opml version="2.0"><body><outline text="Vacia"/></body></opml>`,
+			http.StatusUnprocessableEntity, "opml_no_feeds",
+		},
+		{
+			// Antes se leía justo el límite y el XML llegaba cortado, así que
+			// el fichero grande se reportaba como fichero inválido.
+			"se pasa del limite",
+			`<?xml version="1.0"?><opml version="2.0"><body><outline text="` +
+				strings.Repeat("x", maxOPMLBytes) + `"/></body></opml>`,
+			http.StatusRequestEntityTooLarge, "opml_too_large",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status, body := post(t, tc.payload)
+			if status != tc.status {
+				t.Fatalf("status = %d, quería %d: %s", status, tc.status, body)
+			}
+			if !strings.Contains(body, `"code":"`+tc.code+`"`) {
+				t.Fatalf("code: %s, quería %s", body, tc.code)
+			}
+			// El mensaje va traducido, no es el código pelado.
+			if strings.Contains(body, `"message":"`+tc.code+`"`) {
+				t.Fatalf("mensaje sin traducir: %s", body)
+			}
+		})
+	}
+
+	// Y nada de esto crea feeds a medias.
+	_, feeds := e.do(t, "GET", "/feeds", e.user, e.pass, nil)
+	if strings.Contains(string(feeds), "xmlUrl") || strings.Count(string(feeds), `"url"`) != 0 {
+		t.Fatalf("un rechazo creó feeds: %s", feeds)
+	}
+}
