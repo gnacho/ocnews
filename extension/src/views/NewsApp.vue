@@ -241,6 +241,14 @@ import { apiErrorDetail, apiErrorMessage, isApiErrorCode, readApiError } from '.
 import { buildNavEntries, type NavEntry } from '../lib/nav'
 import { activeEntry, sameSelection, selectionFromRoute } from '../lib/selection'
 import { BATCH, effectiveReadState, fetchSelection, mergePage } from '../lib/itemQuery'
+import {
+  applyOptimistic,
+  performItemCall,
+  readOnOpenPlan,
+  starPlan,
+  unreadPlan,
+  type OptimisticPlan
+} from '../lib/itemMutation'
 import { markReadRequest } from '../lib/markRead'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
@@ -612,31 +620,32 @@ async function openItem(item: Item) {
   fullBody.value = ''
   fullFailed.value = false
   sharedUrl.value = ''
-  if (item.unread) {
-    item.unread = false
-    await api.markRead(item.id)
-    refreshCounts()
-  }
+  await mutateItem(item, readOnOpenPlan(item), $gettext('Could not mark as read: '))
 }
 
 async function toggleUnread(item: Item) {
-  item.unread = !item.unread
-  if (item.unread) {
-    await api.markUnread(item.id)
-  } else {
-    await api.markRead(item.id)
-  }
-  refreshCounts()
+  await mutateItem(item, unreadPlan(item), $gettext('Could not mark as read: '))
 }
 
 async function toggleStar(item: Item) {
-  item.starred = !item.starred
-  if (item.starred) {
-    await api.star(item.id)
-  } else {
-    await api.unstar(item.id)
-  }
-  refreshCounts()
+  await mutateItem(item, starPlan(item), $gettext('Could not star article: '))
+}
+
+/**
+ * Pinta el cambio, lo llama y lo devuelve a su sitio si falla.
+ *
+ * Los tres sitios que marcaban leído o destacaban se pintaban sin try, así que
+ * un fallo dejaba la pantalla diciendo algo que no había pasado (#135).
+ */
+async function mutateItem(
+  item: Item,
+  plan: OptimisticPlan<{ unread?: boolean; starred?: boolean }>,
+  message: string
+) {
+  const failed = await applyOptimistic(item, plan, (call) => performItemCall(api, call, item.id))
+  if (failed) error.value = message + apiErrorDetail(failed)
+  // Abrir un artículo ya leído no cambia ningún contador.
+  else if (plan.call !== 'none') refreshCounts()
 }
 
 async function refreshNow() {
