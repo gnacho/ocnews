@@ -20,7 +20,7 @@
     "@opencloud-eu/web-client": "^9.0.0",
     "@opencloud-eu/web-pkg": "^9.0.0",
     "@vitejs/plugin-vue": "^6.1.2",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
     "eslint": "^10.17.0",
     "happy-dom": "^21.0.4",
