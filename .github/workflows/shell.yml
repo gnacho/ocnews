@@ -1,0 +1,66 @@
+name: shell
+
+# install.sh is downloaded and run as root by whoever installs this, and no Go
+# or TypeScript tool ever looks at it: a bashism only shows up on the user's
+# machine. That already happened once (#16): `sha256sum -c <(grep ...)` in a
+# `#!/bin/sh` script silently broke the checksum verification of the binary the
+# script installs, and shellcheck had been pointing at that line all along.
+#
+# Severity is `warning`, not `error`, and that is the whole point: SC3001 for
+# the process substitution above is a warning, so a gate at error level would
+# have let that bug through.
+#
+# Scripts are found by shebang rather than listed: a hard-coded path stops
+# protecting the second script somebody adds.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Shell syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+
+      - name: Parse and lint
+        run: |
+          set -u
+          bad=0
+          count=0
+          for f in $(git ls-files); do
+            # First line only: a Makefile or a heredoc can name a shebang
+            # without being a script.
+            first="$(head -n1 "$f" 2>/dev/null || true)"
+            case "$first" in
+              '#!'*/bin/sh*|'#!'*/bin/ash*|'#!'*/bin/dash*) dialect='sh' ;;
+              '#!'*/bin/bash*) dialect='bash' ;;
+              *) continue ;;
+            esac
+            count=$((count + 1))
+            if ! "$dialect" -n "$f"; then
+              echo "::error file=$f::$dialect -n failed"
+              bad=1
+            fi
+            if ! shellcheck -S warning -s "$dialect" "$f"; then
+              echo "::error file=$f::shellcheck reported problems"
+              bad=1
+            fi
+          done
+          echo "parsed $count shell files"
+          # Matching nothing must not pass: that is how this job quietly stops
+          # protecting anything.
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no shell files found"
+            exit 1
+          fi
+          exit "$bad"

@@ -32,12 +32,6 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if [ -t 0 ]; then
-  INTERACTIVE=1
-else
-  INTERACTIVE=0
-fi
-
 run() {
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "[dry-run] $*"
