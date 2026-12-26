@@ -49,6 +49,54 @@ func (s *Store) CreateShare(userID, itemID int64) (string, error) {
 	return "", fmt.Errorf("no se pudo crear el token de compartición")
 }
 
+// SharedItem: una fila del inventario de artículos publicados. Lleva el título
+// del artículo y el del feed porque la pregunta que responde es "¿qué he
+// publicado?", y un token suelto no la responde.
+type SharedItem struct {
+	Token     string `json:"token"`
+	ItemID    int64  `json:"itemId"`
+	URL       string `json:"url"`
+	Title     string `json:"title"`
+	FeedTitle string `json:"feedTitle"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// ListShares devuelve los artículos que el usuario tiene expuestos con URL
+// pública, los recientes primero.
+//
+// No pagina a propósito: shared_items tiene UNIQUE(user_id, item_id), o sea una
+// fila por artículo compartido, y compartir es un gesto manual uno a uno. El
+// lector carga esta lista UNA vez y la usa para dos cosas: pintar el inventario
+// y saber si el artículo abierto ya está compartido. La alternativa (un join de
+// shared_items en la consulta de items) metía ese coste en la ruta caliente de
+// cada carga de lista.
+//
+// La retención se lleva las filas por su cuenta: item_id es ON DELETE CASCADE y
+// el pragma foreign_keys está activo, así que borrar el artículo revoca el
+// enlace, que es lo correcto porque la página pública daría 404 igualmente.
+func (s *Store) ListShares(userID int64) ([]SharedItem, error) {
+	rows, err := s.db.Query(`
+		SELECT sh.item_id, sh.token, sh.created_at, i.title, f.title
+		FROM shared_items sh
+		JOIN items i ON i.id = sh.item_id
+		JOIN feeds f ON f.id = i.feed_id
+		WHERE sh.user_id = ?
+		ORDER BY sh.created_at DESC, sh.item_id DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []SharedItem{}
+	for rows.Next() {
+		var sh SharedItem
+		if err := rows.Scan(&sh.ItemID, &sh.Token, &sh.CreatedAt, &sh.Title, &sh.FeedTitle); err != nil {
+			return nil, err
+		}
+		out = append(out, sh)
+	}
+	return out, rows.Err()
+}
+
 // DeleteShare deshabilita la URL pública del item.
 func (s *Store) DeleteShare(userID, itemID int64) error {
 	_, err := s.db.Exec(`DELETE FROM shared_items WHERE user_id = ? AND item_id = ?`, userID, itemID)

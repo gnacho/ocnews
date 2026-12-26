@@ -37,6 +37,25 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"share": store.Share{Token: token, ItemID: id, URL: url}})
 }
 
+// listShares: inventario de los artículos con URL pública (GET /shares).
+//
+// Existe porque compartir creaba un enlace público y después no había forma de
+// saber cuáles existían: el payload del item no lleva nada de compartición y no
+// hay un GET por artículo. El lector pide esta lista una vez y la usa tanto
+// para el inventario como para saber si el artículo abierto ya está
+// compartido (#141).
+func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
+	shares, err := s.store.ListShares(user(r).ID)
+	if err != nil {
+		s.logError(w, r, "listar comparticiones", err)
+		return
+	}
+	for i := range shares {
+		shares[i].URL = Base + "/share/" + shares[i].Token
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"shares": shares})
+}
+
 // deleteShare: deshabilita la URL pública de un artículo (DELETE /items/{id}/share).
 func (s *Server) deleteShare(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r.PathValue("itemId"))

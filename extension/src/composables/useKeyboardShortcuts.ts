@@ -12,6 +12,7 @@ export const ESCAPE_ORDER = [
   'filter',
   'rules',
   'autoRead',
+  'shares',
   'scraper',
   'retention',
   'settings',

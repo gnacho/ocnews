@@ -109,6 +109,18 @@ export interface AutoReadRule {
   titlePattern: string
 }
 
+/** Un artículo expuesto con URL pública (#141). */
+export interface SharedItem {
+  token: string
+  itemId: number
+  /** Ruta que devuelve el servidor; el origen se le pega con shareUrl(). */
+  url: string
+  title: string
+  feedTitle: string
+  /** Segundos epoch. */
+  createdAt: number
+}
+
 // axios does not fail on a body it cannot parse: its default transform runs
 // JSON.parse inside a try/catch and hands back the raw text when that throws.
 // So a request that is not proxied to the service - the web UI answers 200 with
@@ -340,6 +352,15 @@ export function useNewsApi() {
       return data as { share: { token: string; url: string } }
     },
     unshareItem: (itemId: number) =>
-      client.httpAuthenticated.delete(`${BASE}/items/${itemId}/share`)
+      client.httpAuthenticated.delete(`${BASE}/items/${itemId}/share`),
+    // Inventario de lo publicado (#141). Se pide UNA vez y sirve para dos cosas:
+    // el diálogo de comparticiones y saber si el artículo abierto ya está
+    // compartido, que antes se perdía en cada openItem.
+    listShares: async (): Promise<{ shares: SharedItem[] }> => {
+      const url = `${BASE}/shares`
+      const { data, headers } = await client.httpAuthenticated.get(url)
+      assertJson(url, data, headers)
+      return data as { shares: SharedItem[] }
+    }
   }
 }
