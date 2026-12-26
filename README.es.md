@@ -69,6 +69,10 @@ binario estático de Go, SQLite, sin servicios externos):
   audio/vídeo integrados, destacados, conmutador leído/no leído y enlace al
   original
 - Import/export OPML desde la interfaz
+- **Compartición pública**: cualquier artículo puede publicarse como página de
+  solo lectura en una URL sin autenticación, y ese enlace se puede revocar.
+  Ajustes → *Artículos compartidos* lista todo lo publicado, con su fecha, para
+  poder auditarlo y revocarlo sin tener que recordar qué artículo era
 
 **Android**: el cliente oficial de Nextcloud News funciona. Crea un app
 token en los ajustes de tu cuenta OpenCloud y configura la app con la URL
