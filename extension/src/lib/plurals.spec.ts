@@ -16,6 +16,12 @@ import translations from '../../l10n/translations.json'
 // aspecto que uno que funciona.
 
 const LANGS = ['es', 'en'] as const
+// Los idiomas que tienen tabla. El inglés no la tiene desde #126: las entradas
+// traducían cada cadena a sí misma y vue3-gettext ya devuelve el msgid cuando no
+// encuentra nada. Sigue estando en LANGS porque su *comportamiento* se comprueba
+// igual - es el test de aquí abajo que resuelve cada plural a dos formas -, que
+// es lo que de verdad importaba de él.
+const CATALOGUED = ['es'] as const
 const table = translations as Record<string, Record<string, string | string[]>>
 
 /** Ficheros de origen donde puede haber una llamada con plural. */
@@ -79,7 +85,7 @@ describe('the plural calls in the code', () => {
     }
   })
 
-  it.each(LANGS)('stores them as an array in %s, which is the only shape that works', (lang) => {
+  it.each(CATALOGUED)('stores them as an array in %s, which is the only shape that works', (lang) => {
     for (const { singular, where } of plurals) {
       const entry = table[lang][singular]
       expect(entry, `${singular} missing from ${lang} (${where})`).toBeDefined()
