@@ -337,8 +337,10 @@ export function useNewsApi() {
       return get(`/searches/${searchId}/items`, params) as Promise<{ items: Item[] }>
     },
     autoRead: (): Promise<{ rules: AutoReadRule[] }> => get('/auto-read'),
-    // Devuelve la regla creada (201): la lista no se recarga, porque esa
-    // segunda llamada era la que convertía un alta correcta en un error (#159).
+    // Devuelve la regla: la lista no se recarga, porque esa segunda llamada
+    // era la que convertía un alta correcta en un error (#159). El código es
+    // 201 si la creó y 200 si ya existía (#161); aquí da igual, porque el
+    // cuerpo es el mismo y lo que se usa es el id.
     addAutoRead: async (feedId: number, titlePattern: string): Promise<{ rule: AutoReadRule }> => {
       const url = `${BASE}/auto-read`
       const { data, headers } = await client.httpAuthenticated.post(url, { feedId, titlePattern })

@@ -33,33 +33,53 @@ func (s *Store) ListAutoRead(userID int64) ([]AutoReadRule, error) {
 	return out, rows.Err()
 }
 
-// AddAutoRead crea una regla de auto-marcado.
-func (s *Store) AddAutoRead(userID, feedID int64, pattern string) (*AutoReadRule, error) {
+// AddAutoRead crea una regla de auto-marcado, o devuelve la que ya hubiera con
+// el mismo patrón para el mismo feed. El segundo valor dice cuál de las dos
+// cosas pasó.
+//
+// El alta es idempotente a propósito (#161): pedir una regla que ya existe deja
+// el estado que el usuario quería, así que contestar con un error obligaría al
+// cliente a tratar como fallo algo que salió bien. Esa es justo la forma del bug
+// que arregló #159, donde un alta correcta se reportaba como fallida y el
+// usuario reintentaba, dejando duplicados.
+func (s *Store) AddAutoRead(userID, feedID int64, pattern string) (*AutoReadRule, bool, error) {
 	if feedID != 0 {
 		var one int
 		err := s.db.QueryRow(`SELECT 1 FROM feeds WHERE user_id = ? AND id = ?`, userID, feedID).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, false, ErrNotFound
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
+	// ON CONFLICT DO NOTHING en vez de consultar primero y luego insertar: así
+	// el duplicado lo decide el índice único, no una comprobación que otra
+	// escritura podría adelantar.
 	res, err := s.db.Exec(
-		`INSERT INTO auto_read (user_id, feed_id, title_pattern) VALUES (?, ?, ?)`,
+		`INSERT INTO auto_read (user_id, feed_id, title_pattern) VALUES (?, ?, ?)
+		 ON CONFLICT(user_id, feed_id, title_pattern) DO NOTHING`,
 		userID, feedID, pattern)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	id, err := res.LastInsertId()
+	n, err := res.RowsAffected()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	// Por la tripleta y no por LastInsertId: cuando el INSERT no inserta nada,
+	// LastInsertId no se queda vacío, devuelve el último id que esa conexión
+	// insertó - de esta tabla o de cualquier otra -, así que leer por él
+	// devolvería una regla ajena o ninguna.
 	var r AutoReadRule
 	err = s.db.QueryRow(
-		`SELECT id, feed_id, title_pattern FROM auto_read WHERE user_id = ? AND id = ?`,
-		userID, id).Scan(&r.ID, &r.FeedID, &r.TitlePattern)
-	return &r, err
+		`SELECT id, feed_id, title_pattern FROM auto_read
+		 WHERE user_id = ? AND feed_id = ? AND title_pattern = ?`,
+		userID, feedID, pattern).Scan(&r.ID, &r.FeedID, &r.TitlePattern)
+	if err != nil {
+		return nil, false, err
+	}
+	return &r, n > 0, nil
 }
 
 // DeleteAutoRead borra la regla (ErrNotFound si no existe o es de otro usuario).

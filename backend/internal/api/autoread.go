@@ -39,7 +39,7 @@ func (s *Server) addAutoRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := user(r)
-	rule, err := s.store.AddAutoRead(u.ID, body.FeedID, body.TitlePattern)
+	rule, created, err := s.store.AddAutoRead(u.ID, body.FeedID, body.TitlePattern)
 	if errors.Is(err, store.ErrNotFound) {
 		errorStatus(w, r, http.StatusNotFound, "feed_not_found")
 		return
@@ -48,7 +48,15 @@ func (s *Server) addAutoRead(w http.ResponseWriter, r *http.Request) {
 		s.logError(w, r, "crear regla de auto-marcado", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"rule": rule})
+	// 200 y no 201 cuando la regla ya existía: el cuerpo es el mismo y el
+	// cliente no necesita distinguirlo, pero decir "Created" de algo que no se
+	// ha creado deja un registro falso en cualquier log o proxy que mire el
+	// código (#161).
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{"rule": rule})
 }
 
 // deleteAutoRead: borra una regla de auto-marcado (DELETE /auto-read/{ruleId}).
