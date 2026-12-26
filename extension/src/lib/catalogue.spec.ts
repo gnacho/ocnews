@@ -67,6 +67,16 @@ describe('the Spanish side of the catalogue', () => {
     expect(orphans).toEqual([])
   })
 
+  // Y por qué el barrido no se sustituye por el extractor que vue3-gettext ya
+  // trae, que es lo que #126 proponía. Medido corriendo vue-gettext-extract de
+  // verdad sobre este src/: extrae 175 cadenas y **no ve 25 de las 198 vivas**,
+  // un 12,6%. Son precisamente las indirectas - los rótulos de lib/shortcuts.ts,
+  // 'All articles' y las demás de buildNavEntries, 'just now' y '%d minute ago'
+  // de format.ts -, o sea las tres trampas que la propia issue describe. Un gate
+  // construido solo sobre el extractor sería más ciego que este, no menos.
+  // En la otra dirección salió limpio: de las 175 que sí ve, ninguna está sin
+  // traducir, así que hoy no hay ninguna cadena llegando en inglés a un usuario
+  // español.
   it('reads enough files for the sweep above to mean something', () => {
     // Si el recorrido se rompiera y leyera cuatro ficheros, el barrido anterior
     // declararía muerto el catálogo entero y seguiría en verde si alguien
