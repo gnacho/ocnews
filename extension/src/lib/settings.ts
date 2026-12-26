@@ -46,6 +46,11 @@ export function settingsRequest(form: UserSettings): UserSettings {
  * fallida cuando fallaba la segunda llamada, con la regla ya en el servidor
  * (#159). Reemplaza por id en vez de añadir a ciegas, porque dos respuestas de
  * la misma alta reintentada traen el mismo id.
+ *
+ * Eso último era una suposición cuando se escribió: el alta creaba una fila
+ * nueva cada vez, así que reintentarla devolvía un id distinto y esta función
+ * dejaba las dos en la lista. Desde #161 el servidor devuelve la regla que ya
+ * existe, con su id, y la suposición se cumple de verdad.
  */
 export function autoReadWithRule(rules: AutoReadRule[], rule: AutoReadRule): AutoReadRule[] {
   const rest = rules.filter((r) => r.id !== rule.id)

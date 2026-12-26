@@ -10,7 +10,7 @@ func TestAutoReadMarksNewItemsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.AddAutoRead(uid, f.ID, `(?i)urgente`); err != nil {
+	if _, _, err := st.AddAutoRead(uid, f.ID, `(?i)urgente`); err != nil {
 		t.Fatal(err)
 	}
 	incoming := []NewItem{
@@ -41,7 +41,7 @@ func TestAutoReadRuleScoped(t *testing.T) {
 	st, uid := newTestStore(t)
 	f1, _ := st.CreateFeed(uid, "https://r1.example/f", nil, "t1", "https://r1.example", "", nil)
 	f2, _ := st.CreateFeed(uid, "https://r2.example/f", nil, "t2", "https://r2.example", "", nil)
-	if _, err := st.AddAutoRead(uid, f1.ID, `(?i)oferta`); err != nil {
+	if _, _, err := st.AddAutoRead(uid, f1.ID, `(?i)oferta`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.ReplaceFeedItems(f2.ID, uid, "t2", "https://r2.example",
