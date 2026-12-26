@@ -59,6 +59,10 @@ workflow.
 - Reading pane with real typography, images, in-app audio/video players,
   starred and read/unread toggles, open-original link
 - OPML import/export from the UI
+- **Public sharing**: any article can be published as a read-only page on an
+  unauthenticated URL, and that link can be revoked. Settings → *Shared
+  articles* lists everything currently published, with its date, so you can
+  audit and revoke without remembering which article it was
 
 **Android**: the official Nextcloud News client works. Create an app token
 in your OpenCloud account settings, then configure the app with your
