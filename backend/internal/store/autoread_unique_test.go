@@ -183,6 +183,9 @@ func TestAutoReadUserQueryStillIndexed(t *testing.T) {
 		}
 		plan = append(plan, detail)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	joined := strings.Join(plan, " | ")
 	if !strings.Contains(joined, "idx_auto_read_unique") {
 		t.Errorf("la consulta del matcher debería seguir usando el índice: %s", joined)
