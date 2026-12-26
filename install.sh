@@ -146,10 +146,19 @@ echo "Descargando ${APP} ${VERSION} para linux/${ARCH}..."
 run curl -fsSL -o "${TMPDIR}/${ASSET}" "$URL"
 run curl -fsSL -o "${TMPDIR}/checksums.txt" "$CHECKSUM_URL"
 
-(cd "$TMPDIR" && grep "${ASSET}" checksums.txt | sha256sum -c - >/dev/null 2>&1) || {
-  echo "Error: el checksum no coincide para ${ASSET}." >&2
-  exit 1
-}
+# Esta comprobacion NO puede ir por `run`: en dry-run no hay descarga que
+# verificar y el grep fallaba sobre un directorio vacio, de modo que
+# `--dry-run` siempre terminaba con "el checksum no coincide" (#221). Se
+# omite diciendolo: darla por buena en silencio seria peor, porque el dry-run
+# afirmaria haber verificado un fichero que nadie descargo.
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "[dry-run] sha256sum -c  # omitido: no hay descarga que verificar"
+else
+  (cd "$TMPDIR" && grep "${ASSET}" checksums.txt | sha256sum -c - >/dev/null 2>&1) || {
+    echo "Error: el checksum no coincide para ${ASSET}." >&2
+    exit 1
+  }
+fi
 
 run tar -xzf "${TMPDIR}/${ASSET}" -C "$TMPDIR"
 
