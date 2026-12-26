@@ -51,6 +51,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /items/{itemId}/unstar", s.markItem(false, "starred"))
 	mux.HandleFunc("POST /items/{itemId}/share", s.createShare)
 	mux.HandleFunc("DELETE /items/{itemId}/share", s.deleteShare)
+	// Extensión propia: inventario de lo publicado. Sin esto, las URLs públicas
+	// que crea el POST de arriba no se pueden ni enumerar ni auditar (#141).
+	mux.HandleFunc("GET /shares", s.listShares)
 
 	// Marcado múltiple: la spec oficial se contradice (definiciones: POST con
 	// "itemIds"; sección How To Sync: PUT con "items") → registramos ambos

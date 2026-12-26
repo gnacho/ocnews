@@ -1,3 +1,4 @@
+import type { SharedItem } from '../api'
 import type { Notice } from './notice'
 import { success, warning } from './notice'
 
@@ -17,9 +18,10 @@ export type ShareAction =
 /**
  * Qué hace el botón de compartir.
  *
- * Un segundo clic revoca, y eso se decide por si tenemos enlace a mano, que es
- * lo único que el cliente sabe: el servidor no dice si un artículo ya estaba
- * compartido (#141).
+ * Un segundo clic revoca, y eso se decide por si tenemos enlace a mano. Antes
+ * eso era lo único que el cliente sabía y se perdía al cambiar de artículo;
+ * ahora el enlace sale del inventario de `GET /shares` (#141), así que reabrir
+ * algo compartido hace mucho enseña el botón correcto.
  */
 export function shareAction(input: { hasItem: boolean; sharedUrl: string }): ShareAction {
   if (!input.hasItem) return { kind: 'none' }
@@ -70,4 +72,35 @@ export function shareMessage(
 ): Notice {
   if (outcome.kind === 'copied') return success(tr.copied())
   return warning(tr.manual(outcome.url))
+}
+
+/**
+ * El enlace público de un artículo según el inventario, o cadena vacía.
+ *
+ * Esto es lo que arregla el agujero de #141 en el lector: `sharedUrl` se
+ * limpiaba en cada `openItem` y nada volvía a rellenarlo, porque no había de
+ * dónde. Reabrir un artículo que llevaba meses publicado enseñaba el botón de
+ * compartir como si no lo estuviera, y pulsarlo devolvía el mismo token (el
+ * servidor es idempotente), así que no rompía nada: simplemente no se podía
+ * saber.
+ */
+export function shareUrlFor(shares: SharedItem[], itemId: number, origin: string): string {
+  const hit = shares.find((s) => s.itemId === itemId)
+  return hit ? shareUrl(origin, hit.url) : ''
+}
+
+/**
+ * El inventario con una compartición añadida o reemplazada.
+ *
+ * Reemplaza en vez de insertar porque compartir es idempotente: pulsar dos
+ * veces devuelve el mismo token, y duplicar la fila pintaría el artículo dos
+ * veces en el diálogo.
+ */
+export function withShare(shares: SharedItem[], entry: SharedItem): SharedItem[] {
+  return [entry, ...shares.filter((s) => s.itemId !== entry.itemId)]
+}
+
+/** El inventario sin la compartición de un artículo. */
+export function withoutShare(shares: SharedItem[], itemId: number): SharedItem[] {
+  return shares.filter((s) => s.itemId !== itemId)
 }

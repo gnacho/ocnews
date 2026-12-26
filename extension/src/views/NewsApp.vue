@@ -125,6 +125,7 @@
       @import-opml="sidebarRef?.openOpmlPicker()"
       @open-global-rules="openGlobalRules"
       @open-auto-read="openAutoRead"
+      @open-shares="openShares"
     />
 
     <!-- Añadir feed: URL y credenciales solo visibles al abrirlo (#49) -->
@@ -193,6 +194,16 @@
       @add="addAutoReadRule"
       @remove="removeAutoRead"
       @close="autoReadOpen = false"
+    />
+
+    <!-- Inventario de artículos con URL pública (#141) -->
+    <SharesDialog
+      v-if="sharesOpen"
+      :shares="shares"
+      :loading="sharesLoading"
+      @revoke="revokeShare"
+      @copy="copyShareLink"
+      @close="sharesOpen = false"
     />
 
     <!-- Selector CSS de extracción por feed (#39) -->
@@ -284,7 +295,16 @@ import { exportPlan, importNotice, importOutcome } from '../lib/opml'
 import { discoverOutcome, errorTarget, subscribeFailure } from '../lib/subscribe'
 import { autoReadWithRule, settingsForm as settingsForm_, settingsRequest } from '../lib/settings'
 import { selectRequest } from '../lib/navigate'
-import { shareAction, shareMessage, shareOutcome, shareUrl } from '../lib/share'
+import {
+  shareAction,
+  shareMessage,
+  shareOutcome,
+  shareUrl,
+  shareUrlFor,
+  withoutShare,
+  withShare
+} from '../lib/share'
+import { feedTitle } from '../lib/format'
 import { promptRequest, type TextPrompt } from '../lib/textPrompt'
 import ReaderPane from '../components/ReaderPane.vue'
 import SidebarNav from '../components/SidebarNav.vue'
@@ -293,6 +313,7 @@ import RetentionDialog from '../components/RetentionDialog.vue'
 import AddFeedDialog from '../components/AddFeedDialog.vue'
 import DiscoverFeedsDialog from '../components/DiscoverFeedsDialog.vue'
 import AutoReadRulesDialog from '../components/AutoReadRulesDialog.vue'
+import SharesDialog from '../components/SharesDialog.vue'
 import ScraperDialog from '../components/ScraperDialog.vue'
 import FeedRulesDialog from '../components/FeedRulesDialog.vue'
 import ShortcutsDialog from '../components/ShortcutsDialog.vue'
@@ -301,7 +322,7 @@ import { safeWebUrl } from '../lib/safeUrl'
 import TextPromptDialog from '../components/TextPromptDialog.vue'
 import MoveFeedDialog from '../components/MoveFeedDialog.vue'
 import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
-import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState } from '../api'
+import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState, SharedItem } from '../api'
 import { useListWidth } from '../composables/useListWidth'
 import {
   dialogsOpen,
@@ -332,6 +353,14 @@ const fullFailed = ref(false)
 // para que una respuesta tardía sepa que ya no manda (#157).
 let fullRequest = 0
 const sharedUrl = ref('')
+// Inventario de artículos con URL pública (#141). Se pide UNA vez, en cuanto
+// hace falta, y sirve para dos cosas: el diálogo y saber si el artículo abierto
+// ya está compartido. La alternativa era un join de shared_items en la consulta
+// de items, que es la ruta caliente de cada carga de lista.
+const shares = ref<SharedItem[]>([])
+const sharesLoaded = ref(false)
+const sharesLoading = ref(false)
+const sharesOpen = ref(false)
 const loading = ref(false)
 // Token de la última petición de lista y cuántas hay en vuelo. El token no es
 // reactivo (solo decide quién manda); el contador sí, porque el botón de
@@ -708,6 +737,7 @@ const DIALOGS: Record<Dialog, { isOpen: () => boolean; close: () => void }> = {
   filter: { isOpen: () => filterOpen.value, close: () => (filterOpen.value = false) },
   rules: { isOpen: () => rulesOpen.value, close: () => (rulesOpen.value = false) },
   autoRead: { isOpen: () => autoReadOpen.value, close: () => (autoReadOpen.value = false) },
+  shares: { isOpen: () => sharesOpen.value, close: () => (sharesOpen.value = false) },
   scraper: { isOpen: () => scraperOpen.value, close: () => (scraperOpen.value = false) },
   retention: { isOpen: () => retentionOpen.value, close: () => (retentionOpen.value = false) },
   settings: { isOpen: () => settingsOpen.value, close: () => (settingsOpen.value = false) },
@@ -768,7 +798,13 @@ async function openItem(item: Item) {
   // Sin esto el indicador se quedaba encendido con la petición del artículo
   // anterior en vuelo, y el botón contestaba 'busy' para siempre.
   fullLoading.value = false
-  sharedUrl.value = ''
+  // Antes esto era `sharedUrl.value = ''` a secas y nada volvía a rellenarlo:
+  // reabrir un artículo publicado hace meses enseñaba el botón de compartir
+  // como si no lo estuviera (#141). Ahora sale del inventario, que ya está en
+  // memoria si se ha cargado; si no, se carga de fondo y el botón se corrige
+  // solo cuando llega.
+  sharedUrl.value = shareUrlFor(shares.value, item.id, window.location.origin)
+  void ensureShares()
   await mutateItem(item, readOnOpenPlan(item))
 }
 
@@ -1200,6 +1236,61 @@ function openOriginal() {
   if (url) window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+// Inventario de lo publicado (#141). Se pide una sola vez por sesión: el
+// servidor no dice en el payload del item si está compartido, así que sin esto
+// el lector no tenía de dónde sacarlo.
+async function ensureShares() {
+  if (sharesLoaded.value || sharesLoading.value) return
+  sharesLoading.value = true
+  try {
+    const res = await api.listShares()
+    shares.value = res.shares
+    sharesLoaded.value = true
+    // El artículo puede haberse abierto antes de que llegara la lista; sin esto
+    // el botón se quedaría mintiendo hasta el siguiente openItem.
+    const open = detail.value
+    if (open) sharedUrl.value = shareUrlFor(shares.value, open.id, window.location.origin)
+  } catch (e) {
+    notice.value = failure($gettext('Could not load shared articles: ') + apiErrorDetail(e))
+  } finally {
+    sharesLoading.value = false
+  }
+}
+
+async function openShares() {
+  sharesOpen.value = true
+  await ensureShares()
+}
+
+// Revocar desde el diálogo. Es el mismo DELETE que el botón del lector, así que
+// también apaga el enlace del artículo abierto si resulta ser ese.
+async function revokeShare(share: SharedItem) {
+  try {
+    await api.unshareItem(share.itemId)
+    shares.value = withoutShare(shares.value, share.itemId)
+    if (detail.value?.id === share.itemId) sharedUrl.value = ''
+  } catch (e) {
+    notice.value = failure($gettext('Could not stop sharing: ') + apiErrorDetail(e))
+  }
+}
+
+// Copiar desde el diálogo. Si el portapapeles falla, el enlace va en el aviso:
+// es el mismo criterio que al compartir (#140), porque un enlace público que no
+// se puede leer en ninguna parte deja el artículo publicado y sin dirección.
+async function copyShareLink(share: SharedItem) {
+  const url = shareUrl(window.location.origin, share.url)
+  let copied = true
+  try {
+    await navigator.clipboard.writeText(url)
+  } catch {
+    copied = false
+  }
+  notice.value = shareMessage(shareOutcome({ url, copied }), {
+    copied: () => $gettext('Share link copied'),
+    manual: (link) => $gettext('Share link: ') + link
+  })
+}
+
 // Compartir artículo con URL pública (#43): crea el token, copia el enlace y
 // permite revocarlo con un segundo clic.
 async function toggleShare() {
@@ -1210,6 +1301,7 @@ async function toggleShare() {
     try {
       await api.unshareItem(item.id)
       sharedUrl.value = ''
+      shares.value = withoutShare(shares.value, item.id)
     } catch (e) {
       notice.value = failure($gettext('Could not stop sharing: ') + apiErrorDetail(e))
     }
@@ -1219,6 +1311,17 @@ async function toggleShare() {
     const res = await api.shareItem(item.id)
     const url = shareUrl(window.location.origin, res.share.url)
     sharedUrl.value = url
+    // El POST solo devuelve token y ruta, así que el título y el feed salen del
+    // artículo abierto: sin ellos la fila del diálogo no responde "¿qué he
+    // publicado?", que es la pregunta por la que existe.
+    shares.value = withShare(shares.value, {
+      token: res.share.token,
+      itemId: item.id,
+      url: res.share.url,
+      title: item.title,
+      feedTitle: feedTitle(feeds.value, item.feedId),
+      createdAt: Math.floor(Date.now() / 1000)
+    })
     let copied = true
     try {
       await navigator.clipboard.writeText(url)

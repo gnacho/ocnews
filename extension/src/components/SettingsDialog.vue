@@ -69,8 +69,11 @@
       <oc-button color-role="secondary" appearance="outline" style="font-size: 13px; width: 100%; justify-content: flex-start; margin-bottom: 8px" @click="emit('openGlobalRules')">
         <Filter style="width: 16px; height: 16px" />&nbsp;{{ $gettext('Global rules…') }}
       </oc-button>
-      <oc-button color-role="secondary" appearance="outline" style="font-size: 13px; width: 100%; justify-content: flex-start; margin-bottom: 16px" @click="emit('openAutoRead')">
+      <oc-button color-role="secondary" appearance="outline" style="font-size: 13px; width: 100%; justify-content: flex-start; margin-bottom: 8px" @click="emit('openAutoRead')">
         <CheckCheck style="width: 16px; height: 16px" />&nbsp;{{ $gettext('Auto-read rules…') }}
+      </oc-button>
+      <oc-button color-role="secondary" appearance="outline" style="font-size: 13px; width: 100%; justify-content: flex-start; margin-bottom: 16px" @click="emit('openShares')">
+        <Link2 style="width: 16px; height: 16px" />&nbsp;{{ $gettext('Shared articles…') }}
       </oc-button>
       <div style="display: flex; gap: 8px; justify-content: flex-end">
         <oc-button color-role="secondary" appearance="outline" style="font-size: 13px" @click="emit('cancel')">
@@ -85,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { CheckCheck, Download, Filter, Upload } from 'lucide-vue-next'
+import { CheckCheck, Download, Filter, Link2, Upload } from 'lucide-vue-next'
 
 import type { UserSettings } from '../api'
 
@@ -106,5 +109,6 @@ const emit = defineEmits<{
   importOpml: []
   openGlobalRules: []
   openAutoRead: []
+  openShares: []
 }>()
 </script>

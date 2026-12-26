@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'vitest'
 
-import { shareAction, shareMessage, shareOutcome, shareUrl } from './share'
+import type { SharedItem } from '../api'
+
+import {
+  shareAction,
+  shareMessage,
+  shareOutcome,
+  shareUrl,
+  shareUrlFor,
+  withoutShare,
+  withShare
+} from './share'
+
+function entry(itemId: number, token: string): SharedItem {
+  return {
+    token,
+    itemId,
+    url: `/index.php/apps/news/api/v1-3/share/${token}`,
+    title: `Item ${itemId}`,
+    feedTitle: 'Feed',
+    createdAt: 1700000000 + itemId
+  }
+}
 
 describe('shareAction', () => {
   it('shares when there is no link yet', () => {
@@ -118,5 +139,49 @@ describe('shareMessage', () => {
     shareMessage({ kind: 'copied' }, spy)
     shareMessage({ kind: 'manual', url: 'https://casa.test/share/abc' }, spy)
     expect(seen).toEqual(['copied', 'manual:https://casa.test/share/abc'])
+  })
+})
+
+describe('shareUrlFor', () => {
+  const shares = [entry(7, 'aaa'), entry(9, 'bbb')]
+
+  it('resolves the public link of an article from the inventory', () => {
+    expect(shareUrlFor(shares, 9, 'https://casa.test')).toBe(
+      'https://casa.test/index.php/apps/news/api/v1-3/share/bbb'
+    )
+  })
+
+  // This is the hole #141 was about: reopening an article shared months ago
+  // showed the share button as if it were not shared, because sharedUrl was
+  // cleared on every openItem and nothing could refill it.
+  it('is empty for an article that is not shared', () => {
+    expect(shareUrlFor(shares, 8, 'https://casa.test')).toBe('')
+  })
+
+  it('is empty when nothing is shared', () => {
+    expect(shareUrlFor([], 9, 'https://casa.test')).toBe('')
+  })
+})
+
+describe('withShare', () => {
+  it('puts a new share first, so the dialog shows the newest on top', () => {
+    expect(withShare([entry(1, 'a')], entry(2, 'b')).map((s) => s.itemId)).toEqual([2, 1])
+  })
+
+  // Sharing is idempotent server-side: pressing twice returns the same token.
+  // Inserting blindly would paint the article twice in the dialog.
+  it('replaces instead of duplicating when the article is already shared', () => {
+    const out = withShare([entry(1, 'a'), entry(2, 'b')], entry(2, 'b'))
+    expect(out.map((s) => s.itemId)).toEqual([2, 1])
+  })
+})
+
+describe('withoutShare', () => {
+  it('drops the revoked article', () => {
+    expect(withoutShare([entry(1, 'a'), entry(2, 'b')], 1).map((s) => s.itemId)).toEqual([2])
+  })
+
+  it('leaves the inventory alone when the article was not shared', () => {
+    expect(withoutShare([entry(1, 'a')], 5).map((s) => s.itemId)).toEqual([1])
   })
 })
