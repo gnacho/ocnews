@@ -1,0 +1,81 @@
+name: backend-release
+
+# The extension is released by release.yml on news-v* tags. The backend binary
+# that install.sh downloads had no workflow at all: v0.1.9 was built by hand in
+# October and fourteen commits piled up behind it, a crypto bump among them,
+# with nothing on the release page to show for it - news-v0.2.7 is the latest
+# release of this repository and contains no binary (#223).
+#
+# The asset layout is not free: install.sh resolves the newest tag that does not
+# start with news-, then downloads ocnews_<version-without-v>_linux_<arch>.tar.gz
+# and checksums.txt and greps one against the other. Renaming anything here
+# breaks every existing installation's update path.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          # Same pin as ci.yml, for the same reasons documented there.
+          go-version: '1.26.x'
+          check-latest: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Build and package
+        working-directory: backend
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          commit="$(git rev-parse --short HEAD)"
+          date="$(git log -1 --format=%cI)"
+          mkdir -p ../dist
+          for arch in amd64 arm64; do
+            out="../dist/stage-$arch"
+            mkdir -p "$out"
+            # CGO_ENABLED=0 so the binary runs on whatever the user has:
+            # install.sh drops it on Debian, Alpine and anything in between.
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.version=$version -X main.commit=$commit -X main.date=$date" \
+              -o "$out/ocnews" ./cmd/ocnews
+            cp ../LICENSE ../README.md ../README.es.md "$out/"
+            tar -czf "../dist/ocnews_${version}_linux_${arch}.tar.gz" -C "$out" \
+              LICENSE README.md README.es.md ocnews
+            rm -rf "$out"
+          done
+          cd ../dist
+          sha256sum ./*.tar.gz | sed 's|\./||' > checksums.txt
+          cat checksums.txt
+          # The version has to be inside the binary too, or a user reporting a
+          # bug reads "dev" out of a released build.
+          tar -xzf "ocnews_${version}_linux_amd64.tar.gz" -O ocnews > /tmp/ocnews-bin
+          if ! grep -aqF "$version" /tmp/ocnews-bin; then
+            echo "::error::version $version is not embedded in the binary"
+            exit 1
+          fi
+
+      - name: Attach the installer
+        run: cp install.sh dist/install.sh
+
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/ocnews_*.tar.gz
+            dist/checksums.txt
+            dist/install.sh
+          generate_release_notes: true
