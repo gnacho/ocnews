@@ -14,6 +14,10 @@ export interface NavEntry {
   favicon?: string
   searchQuery?: string
   searchId?: number
+  /** A folder with feeds or subfolders under it, so it can be folded. */
+  hasChildren?: boolean
+  /** The folder is folded: its descendants are not in the list. */
+  collapsed?: boolean
 }
 
 /** The icons the sidebar draws, passed in so this file stays free of them. */
@@ -35,6 +39,8 @@ export interface NavInput {
   icons: NavIcons
   /** Translator, so the three fixed labels come out in the user's language. */
   t: (s: string) => string
+  /** Folders the user folded: their descendants are left out of the nav. */
+  collapsed?: Iterable<number>
 }
 
 /** Feeds with no folder are collected under this key. */
@@ -61,6 +67,7 @@ function unreadOf(feeds: Feed[]): number {
  */
 export function buildNavEntries(input: NavInput): NavEntry[] {
   const { folders, feeds, savedSearches, icons, t } = input
+  const collapsedIds = new Set(input.collapsed ?? [])
 
   const feedsByFolder = new Map<number, Feed[]>()
   for (const feed of feeds) {
@@ -102,14 +109,20 @@ export function buildNavEntries(input: NavInput): NavEntry[] {
     favicon: feed.faviconLink
   })
 
-  const folderEntry = (folder: Folder, unread: number, depth?: number): NavEntry => ({
+  const folderEntry = (
+    folder: Folder,
+    unread: number,
+    depth: number | undefined,
+    hasChildren: boolean
+  ): NavEntry => ({
     key: `folder-${folder.id}`,
     kind: 'folder',
     label: folder.name,
     icon: icons.folder,
     sel: { kind: 'folder', id: folder.id },
     unread,
-    ...(depth === undefined ? {} : { depth })
+    ...(depth === undefined ? {} : { depth }),
+    ...(hasChildren ? { hasChildren: true, collapsed: collapsedIds.has(folder.id) } : {})
   })
 
   const entries: NavEntry[] = [
@@ -158,17 +171,24 @@ export function buildNavEntries(input: NavInput): NavEntry[] {
 
   for (const folder of folders.filter(isTopLevel)) {
     const children = childrenOf.get(folder.id) ?? []
+    const ownFeeds = folderFeeds(folder.id)
     // The parent shows its own unread plus its children's. The feeds live in
-    // the subfolder, so nothing is counted twice.
-    const ownUnread = unreadOf(folderFeeds(folder.id))
+    // the subfolder, so nothing is counted twice. A folded folder keeps the
+    // whole count even though its descendants are not drawn.
+    const ownUnread = unreadOf(ownFeeds)
     const childUnread = children.reduce((total, c) => total + unreadOf(folderFeeds(c.id)), 0)
+    const folded = collapsedIds.has(folder.id)
 
-    entries.push(folderEntry(folder, ownUnread + childUnread))
-    for (const feed of folderFeeds(folder.id)) entries.push(feedEntry(feed, 1))
+    entries.push(folderEntry(folder, ownUnread + childUnread, undefined, ownFeeds.length > 0 || children.length > 0))
+    if (folded) continue
+
+    for (const feed of ownFeeds) entries.push(feedEntry(feed, 1))
 
     for (const child of children) {
-      entries.push(folderEntry(child, unreadOf(folderFeeds(child.id)), 1))
-      for (const feed of folderFeeds(child.id)) entries.push(feedEntry(feed, 2))
+      const childFeeds = folderFeeds(child.id)
+      entries.push(folderEntry(child, unreadOf(childFeeds), 1, childFeeds.length > 0))
+      if (collapsedIds.has(child.id)) continue
+      for (const feed of childFeeds) entries.push(feedEntry(feed, 2))
     }
   }
 

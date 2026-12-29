@@ -14,6 +14,7 @@
       @refresh="refreshNow"
       @create-folder="createFolder"
       @select="select"
+      @toggle-folder="toggleFolderExpanded"
       @rename="renameFeed"
       @move="moveFeed"
       @credentials="openCredentials"
@@ -324,6 +325,7 @@ import MoveFeedDialog from '../components/MoveFeedDialog.vue'
 import FeedCredentialsDialog from '../components/FeedCredentialsDialog.vue'
 import { useNewsApi, Item, Feed, Folder, Selection, FeedFilter, UserSettings, DiscoveredFeed, SavedSearch, Rules, AutoReadRule, ReadState, SharedItem } from '../api'
 import { useListWidth } from '../composables/useListWidth'
+import { useCollapsedFolders } from '../composables/useCollapsedFolders'
 import {
   dialogsOpen,
   useKeyboardShortcuts,
@@ -487,6 +489,12 @@ const selection = computed<Selection>(() =>
 const podcastFeeds = computed(() => feeds.value.filter((f) => f.isPodcast))
 const podcastIds = computed(() => new Set(podcastFeeds.value.map((f) => f.id)))
 
+const { collapsed: collapsedFolders, toggle: toggleCollapsedFolder } = useCollapsedFolders()
+
+function toggleFolderExpanded(entry: NavEntry) {
+  if (entry.sel.kind === 'folder') toggleCollapsedFolder(entry.sel.id)
+}
+
 const navEntries = computed<NavEntry[]>(() =>
   buildNavEntries({
     folders: folders.value,
@@ -494,6 +502,7 @@ const navEntries = computed<NavEntry[]>(() =>
     savedSearches: savedSearches.value,
     totalUnread: totalUnread.value,
     starredCount: starredCount.value,
+    collapsed: collapsedFolders.value,
     icons: {
       all: Newspaper,
       starred: Star,
@@ -1786,12 +1795,13 @@ main.news-theme-dark {
   to { transform: rotate(360deg); }
 }
 /* Menú lateral: mismos valores que el sidebar de ocnotes y que el del host
-   (230px, fondo surface-container #f6f8fa, filas de 14px, radio 8px, iconos
+   (276px, un 20% más ancho que los 230px originales para que quepan nombres
+   largos, fondo surface-container #f6f8fa, filas de 14px, radio 8px, iconos
    16px, hover surface-container-highest, activo secondary-container). */
 .news-sidebar {
   display: flex;
   flex-direction: column;
-  width: 230px;
+  width: 276px;
   flex-shrink: 0;
   background: var(--oc-role-surface-container);
   border-right: 1px solid var(--oc-role-outline-variant);
@@ -1857,6 +1867,26 @@ main.news-theme-dark {
    mismo token que el menú lateral nativo del host (SidebarNavItem.vue) */
 .news-nav-entry:hover {
   background: var(--oc-role-surface-container-highest);
+}
+.news-folder-toggle {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.news-folder-toggle:hover {
+  opacity: 1;
 }
 .news-menu-btn:hover {
   background: var(--oc-role-surface-container-highest);

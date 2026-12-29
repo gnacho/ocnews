@@ -49,6 +49,19 @@
           @mouseleave="hovered = ''"
           @click="emit('select', entry)"
         >
+          <button
+            v-if="entry.kind === 'folder' && entry.hasChildren"
+            type="button"
+            class="news-folder-toggle"
+            data-testid="folder-toggle"
+            :aria-label="entry.collapsed ? $gettext('Expand folder') : $gettext('Collapse folder')"
+            :title="entry.collapsed ? $gettext('Expand folder') : $gettext('Collapse folder')"
+            :aria-expanded="entry.collapsed ? 'false' : 'true'"
+            @click.stop="emit('toggleFolder', entry)"
+          >
+            <ChevronRight v-if="entry.collapsed" style="width: 14px; height: 14px" />
+            <ChevronDown v-else style="width: 14px; height: 14px" />
+          </button>
           <img
             v-if="entry.kind === 'feed' && entry.favicon"
             :src="entry.favicon"
@@ -70,6 +83,7 @@
             v-if="entry.kind === 'feed' || entry.kind === 'folder' || entry.kind === 'search'"
             color-role="secondary"
             appearance="raw"
+            data-testid="nav-options"
             style="flex-shrink: 0"
             :aria-label="$gettext('Options')"
             :title="$gettext('Options')"
@@ -132,7 +146,17 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { AlertTriangle, FolderPlus, Keyboard, MoreHorizontal, Plus, RefreshCw, Settings } from 'lucide-vue-next'
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  FolderPlus,
+  Keyboard,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Settings
+} from 'lucide-vue-next'
 
 import MenuBtn from './MenuBtn.vue'
 import type { NavEntry } from '../lib/nav'
@@ -146,6 +170,7 @@ const emit = defineEmits<{
   refresh: []
   createFolder: []
   select: [entry: NavEntry]
+  toggleFolder: [entry: NavEntry]
   rename: [entry: NavEntry]
   move: [entry: NavEntry]
   credentials: [entry: NavEntry]
