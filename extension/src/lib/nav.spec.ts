@@ -37,7 +37,12 @@ function feed(over: Partial<Feed> & { id: number }): Feed {
 function build(
   folders: Folder[],
   feeds: Feed[],
-  extra: { savedSearches?: SavedSearch[]; totalUnread?: number; starredCount?: number } = {}
+  extra: {
+    savedSearches?: SavedSearch[]
+    totalUnread?: number
+    starredCount?: number
+    collapsed?: number[]
+  } = {}
 ): NavEntry[] {
   return buildNavEntries({
     folders,
@@ -46,7 +51,8 @@ function build(
     totalUnread: extra.totalUnread ?? 0,
     starredCount: extra.starredCount ?? 0,
     icons,
-    t
+    t,
+    collapsed: extra.collapsed
   })
 }
 
@@ -280,6 +286,63 @@ describe('subfolders', () => {
     expect(duplicateKeys(entries)).toEqual([])
     // And its articles are still reachable, which is the part that matters.
     expect(entries.find((e) => e.label === 'C')!.unread).toBe(4)
+  })
+})
+
+describe('folding folders', () => {
+  const tree = [
+    { id: 1, name: 'Tecnologia', parentId: null },
+    { id: 2, name: 'Rust', parentId: 1 },
+    { id: 3, name: 'Prensa', parentId: null }
+  ] as Folder[]
+  const feeds = [
+    feed({ id: 10, folderId: 1, title: 'LWN', unreadCount: 2 }),
+    feed({ id: 20, folderId: 2, title: 'TWiR', unreadCount: 5 }),
+    feed({ id: 30, folderId: 3, title: 'Diario' }),
+    feed({ id: 40, folderId: null, title: 'Suelto' })
+  ]
+
+  it('marks a folder with feeds or subfolders as foldable and an empty one as not', () => {
+    const entries = build(tree, feeds)
+    const folder = (name: string) => entries.find((e) => e.label === name)!
+    expect(folder('Tecnologia').hasChildren).toBe(true)
+    expect(folder('Rust').hasChildren).toBe(true)
+    expect(folder('Prensa').hasChildren).toBe(true)
+    expect(folder('Tecnologia').collapsed).toBe(false)
+
+    const empty = build([{ id: 9, name: 'Vacia', parentId: null } as Folder], [])[3]
+    expect(empty.hasChildren).toBeUndefined()
+  })
+
+  it('hides the feeds and subfolders of a folded folder, keeping its unread', () => {
+    // The parent says 2 + 5; folding it must not make the badge lose the part
+    // that is no longer drawn.
+    const entries = build(tree, feeds, { collapsed: [1] })
+    expect(outline(entries).slice(3)).toEqual(['Tecnologia', 'Prensa', '  Diario', '  Suelto'])
+    expect(entries.find((e) => e.label === 'Tecnologia')).toMatchObject({
+      collapsed: true,
+      unread: 7
+    })
+  })
+
+  it('folds a subfolder without touching its parent or siblings', () => {
+    const entries = build(tree, feeds, { collapsed: [2] })
+    expect(outline(entries).slice(3)).toEqual(['Tecnologia', '  LWN', '  Rust', 'Prensa', '  Diario', '  Suelto'])
+    expect(entries.find((e) => e.label === 'Rust')!.collapsed).toBe(true)
+  })
+
+  it('does not swallow the feeds with no folder when the last folder is folded', () => {
+    // These are appended with depth 1 but belong to no folder; hiding by depth
+    // alone would make them disappear with the last folded folder.
+    const entries = build(tree, feeds, { collapsed: [3] })
+    expect(outline(entries).slice(3)).toEqual([
+      'Tecnologia',
+      '  LWN',
+      '  Rust',
+      '    TWiR',
+      'Prensa',
+      '  Suelto'
+    ])
   })
 })
 

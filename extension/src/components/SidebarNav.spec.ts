@@ -13,7 +13,16 @@ import type { NavEntry } from '../lib/nav'
 const entries: NavEntry[] = [
   { key: 'all', kind: 'all', label: 'All articles', icon: Rss, sel: { kind: 'all' }, unread: 12 },
   { key: 'starred', kind: 'starred', label: 'Starred', icon: Star, sel: { kind: 'starred' }, unread: 0 },
-  { key: 'folder-1', kind: 'folder', label: 'Tecnología', icon: Rss, sel: { kind: 'folder', id: 1 }, unread: 4, depth: 1 },
+  {
+    key: 'folder-1',
+    kind: 'folder',
+    label: 'Tecnología',
+    icon: Rss,
+    sel: { kind: 'folder', id: 1 },
+    unread: 4,
+    depth: 1,
+    hasChildren: true
+  },
   {
     key: 'feed-2',
     kind: 'feed',
@@ -69,12 +78,12 @@ describe('SidebarNav', () => {
   it('opens the context menu only for feeds, folders and saved searches', async () => {
     const wrapper = mountNav()
     const rows = wrapper.findAll('[data-testid="nav-entry"]')
-    const optionsOf = (index: number) => rows[index].findAll('button').length
+    const optionsOf = (index: number) => rows[index].findAll('[data-testid="nav-options"]').length
     expect(optionsOf(0)).toBe(0)
     expect(optionsOf(2)).toBe(1)
     expect(optionsOf(4)).toBe(1)
 
-    await rows[2].find('button').trigger('click')
+    await rows[2].find('[data-testid="nav-options"]').trigger('click')
     expect(wrapper.emitted('update:openMenu')?.at(-1)).toEqual(['folder-1'])
   })
 
@@ -139,7 +148,7 @@ describe('SidebarNav', () => {
   it('closes the menu of the entry that is already open', async () => {
     const wrapper = mountNav({ openMenu: 'folder-1' })
     const rows = wrapper.findAll('[data-testid="nav-entry"]')
-    await rows[2].find('button').trigger('click')
+    await rows[2].find('[data-testid="nav-options"]').trigger('click')
     expect(wrapper.emitted('update:openMenu')?.at(-1)).toEqual([''])
   })
 
@@ -147,6 +156,30 @@ describe('SidebarNav', () => {
     const menu = mountNav({ openMenu: 'folder-1' }).find('[data-testid="context-menu"]')
     const remove = menu.findAll('button').at(-1)!
     expect(remove.attributes('style')).toContain('--news-error')
+  })
+
+  it('offers a fold toggle only on folders with children, with the state as aria-expanded', () => {
+    const rows = mountNav().findAll('[data-testid="nav-entry"]')
+    expect(rows[0].find('[data-testid="folder-toggle"]').exists()).toBe(false)
+    const toggle = rows[2].find('[data-testid="folder-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toggle.attributes('aria-label')).toBe('Collapse folder')
+  })
+
+  it('shows a collapsed folder with aria-expanded false and Expand folder label', () => {
+    const collapsedEntries = [{ ...entries[2], collapsed: true }]
+    const row = mountNav({ entries: collapsedEntries }).find('[data-testid="nav-entry"]')
+    const toggle = row.find('[data-testid="folder-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.attributes('aria-label')).toBe('Expand folder')
+  })
+
+  it('emits toggleFolder without selecting the folder when the chevron is clicked', async () => {
+    const wrapper = mountNav()
+    await wrapper.findAll('[data-testid="nav-entry"]')[2].find('[data-testid="folder-toggle"]').trigger('click')
+    expect(wrapper.emitted('toggleFolder')?.[0]).toEqual([entries[2]])
+    expect(wrapper.emitted('select')).toBeUndefined()
   })
 
   it('emits the header actions: add feed, refresh and new folder', async () => {
