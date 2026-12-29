@@ -54,7 +54,7 @@ func (h *HTTPFetcher) Fetch(ctx context.Context, url, authUser, authPass string)
 	if err != nil {
 		return nil, nil, fmt.Errorf("url inválida: %w", err)
 	}
-	req.Header.Set("User-Agent", "ocnews/0.5 (+https://github.com/gnacho/ocnews)")
+	req.Header.Set("User-Agent", "ocnews/0.5 (https://github.com/gnacho/ocnews)")
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
 	if authUser != "" {
 		req.SetBasicAuth(authUser, authPass)
@@ -302,7 +302,7 @@ func (h *HTTPFetcher) Discover(ctx context.Context, url string) ([]DiscoveredFee
 	if err != nil {
 		return nil, fmt.Errorf("url inválida: %w", err)
 	}
-	req.Header.Set("User-Agent", "ocnews/0.5 (+https://github.com/gnacho/ocnews)")
+	req.Header.Set("User-Agent", "ocnews/0.5 (https://github.com/gnacho/ocnews)")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/rss+xml,application/atom+xml,application/xml,*/*")
 	resp, err := h.Client.Do(req)
 	if err != nil {
