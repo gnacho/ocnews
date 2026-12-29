@@ -16,7 +16,7 @@ describe('the news app registers what the host expects', () => {
     const { appInfo } = setup()
     expect(appInfo.id).toBe('news')
     expect(appInfo.icon).toBe('rss')
-    expect(appInfo.color).toBe('var(--oc-role-secondary)')
+    expect(appInfo.color).toBe('#EE7318')
   })
 
   it('exposes one route per list with its own name', () => {
