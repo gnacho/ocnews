@@ -175,7 +175,25 @@ describe('ReaderPane', () => {
     await byTitle('Share article').trigger('click')
     expect(wrapper.emitted('toggleShare')).toHaveLength(1)
 
-    await wrapper.findAll('button')[0].trigger('click')
+    await wrapper.findAll('button').find((b) => b.attributes('aria-label') === 'Back')!.trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('keeps the actions and close button on the favicon/author row, right justified', () => {
+    const wrapper = mountPane()
+    const row = wrapper.find('[data-testid="reader-meta"]').element.parentElement as HTMLElement
+    expect(row.getAttribute('style')).toContain('display: flex')
+    expect(row.contains(wrapper.find('[data-testid="reader-actions"]').element)).toBe(true)
+    const actions = wrapper.find('[data-testid="reader-actions"]')
+    expect(actions.findAll('button').map((b) => b.attributes('aria-label'))).toEqual([
+      'Full article',
+      'Mark as unread',
+      'Star',
+      'Open in new tab',
+      'Share article',
+      'Back'
+    ])
+    // el título queda fuera de la fila de acciones
+    expect(actions.text()).not.toContain('Una nota')
   })
 })
