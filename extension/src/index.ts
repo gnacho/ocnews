@@ -18,7 +18,7 @@ export default defineWebApplication({
       id: 'news',
       name: $gettext('News'),
       icon: 'rss',
-      color: 'var(--oc-role-secondary)'
+      color: '#EE7318'
     }
 
     // El host monta estas rutas bajo /news (via el menu item path).
