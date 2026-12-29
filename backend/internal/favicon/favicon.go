@@ -22,7 +22,7 @@ import (
 const (
 	maxFaviconBytes = 512 << 10 // 512 KB
 	fetchTimeout    = 10 * time.Second
-	userAgent       = "ocnews/0.5 (+https://github.com/gnacho/ocnews)"
+	userAgent       = "ocnews/0.5 (https://github.com/gnacho/ocnews)"
 )
 
 type Cache struct {

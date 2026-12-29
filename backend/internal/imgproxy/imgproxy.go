@@ -30,7 +30,7 @@ func newRand() io.Reader { return rand.Reader }
 const (
 	maxImageBytes = 8 << 20 // 8 MB
 	fetchTimeout  = 15 * time.Second
-	userAgent     = "ocnews/0.5 (+https://github.com/gnacho/ocnews)"
+	userAgent     = "ocnews/0.5 (https://github.com/gnacho/ocnews)"
 )
 
 type Proxy struct {
