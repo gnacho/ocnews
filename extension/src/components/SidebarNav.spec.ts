@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { Rss, Star } from 'lucide-vue-next'
 
@@ -149,6 +150,37 @@ describe('SidebarNav', () => {
     const wrapper = mountNav({ openMenu: 'folder-1' })
     const rows = wrapper.findAll('[data-testid="nav-entry"]')
     await rows[2].find('[data-testid="nav-options"]').trigger('click')
+    expect(wrapper.emitted('update:openMenu')?.at(-1)).toEqual([''])
+  })
+
+  it('renders the context menu outside the scrolling nav so the bottom rows are not clipped', () => {
+    const wrapper = mountNav({ openMenu: 'feed-2' })
+    expect(wrapper.find('nav [data-testid="context-menu"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="context-menu"]').classes()).toContain('news-context-menu')
+  })
+
+  it('places the context menu under the ... button and flips it up near the bottom', async () => {
+    const wrapper = mountNav()
+    const button = wrapper.findAll('[data-testid="nav-options"]')[1]
+    button.element.getBoundingClientRect = () =>
+      ({ top: 700, bottom: 720, left: 280, right: 300, width: 20, height: 20 }) as DOMRect
+    await button.trigger('click')
+    await wrapper.setProps({ openMenu: 'folder-1' })
+    await nextTick()
+    const menu = wrapper.find('[data-testid="context-menu"]').element as HTMLElement
+    menu.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 0, left: 0, right: 0, width: 200, height: 120 }) as DOMRect
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    // 720 + 4 + 120 would pass the 768 viewport, so it opens above: 700 - 120 - 4
+    expect(menu.style.top).toBe('576px')
+    expect(menu.style.left).toBe('100px')
+    expect(menu.style.visibility).toBe('visible')
+  })
+
+  it('closes the context menu on a mousedown outside it', () => {
+    const wrapper = mountNav({ openMenu: 'folder-1' })
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     expect(wrapper.emitted('update:openMenu')?.at(-1)).toEqual([''])
   })
 

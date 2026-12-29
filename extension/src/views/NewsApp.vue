@@ -1794,14 +1794,15 @@ main.news-theme-dark {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
-/* Menú lateral: mismos valores que el sidebar de ocnotes y que el del host
-   (276px, un 20% más ancho que los 230px originales para que quepan nombres
-   largos, fondo surface-container #f6f8fa, filas de 14px, radio 8px, iconos
-   16px, hover surface-container-highest, activo secondary-container). */
+/* Menú lateral: mismos colores y filas que el sidebar de ocnotes y el del
+   host (fondo surface-container #f6f8fa, filas de 14px, radio 8px, iconos
+   16px, hover surface-container-highest, activo secondary-container), y 317px
+   de ancho (un 15% más que los 276px de #227) para que quepan los nombres
+   largos (#230). */
 .news-sidebar {
   display: flex;
   flex-direction: column;
-  width: 276px;
+  width: 317px;
   flex-shrink: 0;
   background: var(--oc-role-surface-container);
   border-right: 1px solid var(--oc-role-outline-variant);
@@ -1837,6 +1838,25 @@ main.news-theme-dark {
   cursor: pointer;
   font-size: 14px;
   color: var(--oc-role-on-surface);
+}
+/* Menú contextual de la barra: fuera del flujo del nav y anclado al botón
+   "..." con top/left calculados en SidebarNav.vue, para que no lo recorte el
+   scroll ni lo tape el pie de Ajustes (#229). */
+.news-context-menu {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  min-width: 190px;
+  max-width: 280px;
+  margin: 0;
+  border: 1px solid var(--news-border-medium);
+  border-radius: 8px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--news-bg);
+  box-shadow: 0 4px 12px var(--news-shadow);
 }
 .news-sidebar-bottom {
   display: flex;
