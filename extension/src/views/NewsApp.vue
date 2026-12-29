@@ -1796,14 +1796,14 @@ main.news-theme-dark {
 }
 /* Menú lateral: mismos colores y filas que el sidebar de ocnotes y el del
    host (fondo surface-container #f6f8fa, filas de 14px, radio 8px, iconos
-   16px, hover surface-container-highest, activo secondary-container), y 317px
-   de ancho (un 15% más que los 276px de #227) para que quepan los nombres
-   largos (#230). */
+   16px, hover surface-container-highest, activo secondary-container), y 301px
+   de ancho fijo (5% menos que los 317px de #231). flex-basis fijo para que no
+   crezca con la pantalla desplegada ni en pantallas anchas (#236). */
 .news-sidebar {
   display: flex;
   flex-direction: column;
-  width: 317px;
-  flex-shrink: 0;
+  width: 301px;
+  flex: 0 0 301px;
   background: var(--oc-role-surface-container);
   border-right: 1px solid var(--oc-role-outline-variant);
   overflow: hidden;
