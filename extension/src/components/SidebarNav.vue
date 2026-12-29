@@ -87,41 +87,46 @@
             style="flex-shrink: 0"
             :aria-label="$gettext('Options')"
             :title="$gettext('Options')"
-            @click.stop="openMenu = openMenu === entry.key ? '' : entry.key"
+            @click.stop="toggleMenu(entry.key, $event)"
           >
             <MoreHorizontal style="width: 16px; height: 16px" />
           </oc-button>
         </div>
-
-        <!-- Context menu -->
-        <div
-          v-if="openMenu === entry.key"
-          data-testid="context-menu"
-          style="margin: 2px 8px; border: 1px solid var(--news-border-medium); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 2px; background: var(--news-bg); box-shadow: 0 4px 12px var(--news-shadow)"
-        >
-          <MenuBtn v-if="entry.kind === 'feed'" :label="$gettext('Rename')" @click="emit('rename', entry)" />
-          <MenuBtn v-if="entry.kind === 'feed'" :label="$gettext('Move to folder…')" @click="emit('move', entry)" />
-          <MenuBtn v-if="entry.kind === 'feed'" :label="$gettext('Credentials…')" @click="emit('credentials', entry)" />
-          <MenuBtn v-if="entry.kind === 'feed'" :label="$gettext('Filter articles…')" @click="emit('filter', entry)" />
-          <MenuBtn v-if="entry.kind === 'feed'" :label="$gettext('Rules…')" @click="emit('rules', entry)" />
-          <MenuBtn v-if="entry.kind === 'feed'" :label="$gettext('Scraper…')" @click="emit('scraper', entry)" />
-          <MenuBtn v-if="entry.kind === 'feed'" :label="$gettext('Retention…')" @click="emit('retention', entry)" />
-          <MenuBtn v-if="entry.kind === 'folder'" :label="$gettext('Rename')" @click="emit('renameFolder', entry)" />
-          <MenuBtn v-if="entry.kind === 'folder'" :label="$gettext('New subfolder…')" @click="emit('newSubfolder', entry)" />
-          <MenuBtn
-            v-if="entry.kind === 'feed' || entry.kind === 'folder'"
-            :label="$gettext('Mark all read')"
-            @click="emit('markRead', entry)"
-          />
-          <MenuBtn
-            v-if="entry.kind === 'feed' || entry.kind === 'folder' || entry.kind === 'search'"
-            :label="$gettext('Delete')"
-            danger
-            @click="emit('delete', entry)"
-          />
-        </div>
       </template>
     </nav>
+
+    <!-- Menú contextual: fijo a la ventana y anclado al botón "...", para que
+         las filas del final de la barra no queden cortadas por el nav con
+         scroll ni tapadas por el pie de Ajustes (#229). -->
+    <div
+      v-if="menuEntry"
+      ref="menuEl"
+      data-testid="context-menu"
+      class="news-context-menu"
+      :style="menuStyle"
+      @click.stop
+    >
+      <MenuBtn v-if="menuEntry.kind === 'feed'" :label="$gettext('Rename')" @click="emit('rename', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'feed'" :label="$gettext('Move to folder…')" @click="emit('move', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'feed'" :label="$gettext('Credentials…')" @click="emit('credentials', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'feed'" :label="$gettext('Filter articles…')" @click="emit('filter', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'feed'" :label="$gettext('Rules…')" @click="emit('rules', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'feed'" :label="$gettext('Scraper…')" @click="emit('scraper', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'feed'" :label="$gettext('Retention…')" @click="emit('retention', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'folder'" :label="$gettext('Rename')" @click="emit('renameFolder', menuEntry)" />
+      <MenuBtn v-if="menuEntry.kind === 'folder'" :label="$gettext('New subfolder…')" @click="emit('newSubfolder', menuEntry)" />
+      <MenuBtn
+        v-if="menuEntry.kind === 'feed' || menuEntry.kind === 'folder'"
+        :label="$gettext('Mark all read')"
+        @click="emit('markRead', menuEntry)"
+      />
+      <MenuBtn
+        v-if="menuEntry.kind === 'feed' || menuEntry.kind === 'folder' || menuEntry.kind === 'search'"
+        :label="$gettext('Delete')"
+        danger
+        @click="emit('delete', menuEntry)"
+      />
+    </div>
 
     <!-- Pie: Ajustes (OPML vive dentro del diálogo de ajustes) + atajos -->
     <div class="news-sidebar-bottom">
@@ -145,7 +150,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   AlertTriangle,
   ChevronDown,
@@ -161,9 +166,74 @@ import {
 import MenuBtn from './MenuBtn.vue'
 import type { NavEntry } from '../lib/nav'
 
-defineProps<{ entries: NavEntry[]; activeKey: string; refreshing?: boolean }>()
+const props = defineProps<{ entries: NavEntry[]; activeKey: string; refreshing?: boolean }>()
 
 const openMenu = defineModel<string>('openMenu', { required: true })
+
+const menuAnchor = ref<HTMLElement | null>(null)
+const menuEl = ref<HTMLElement | null>(null)
+const menuStyle = ref<Record<string, string>>({})
+
+const menuEntry = computed(() => props.entries.find((entry) => entry.key === openMenu.value))
+
+function toggleMenu(key: string, event: MouseEvent) {
+  if (openMenu.value === key) {
+    openMenu.value = ''
+    return
+  }
+  menuAnchor.value = event.currentTarget as HTMLElement | null
+  // Oculto hasta medir: sin esto el menú asoma un frame en la esquina.
+  menuStyle.value = { visibility: 'hidden' }
+  openMenu.value = key
+}
+
+function placeMenu() {
+  const anchor = menuAnchor.value
+  const menu = menuEl.value
+  if (!anchor || !menu) return
+  const gap = 4
+  const margin = 8
+  const rect = anchor.getBoundingClientRect()
+  const box = menu.getBoundingClientRect()
+  let top = rect.bottom + gap
+  if (top + box.height > window.innerHeight - margin) {
+    top = Math.max(margin, rect.top - box.height - gap)
+  }
+  let left = rect.right - box.width
+  left = Math.min(Math.max(left, margin), Math.max(margin, window.innerWidth - box.width - margin))
+  menuStyle.value = { top: `${top}px`, left: `${left}px`, visibility: 'visible' }
+}
+
+function onDocMouseDown(event: MouseEvent) {
+  const target = event.target as Node | null
+  if (target && (menuEl.value?.contains(target) || menuAnchor.value?.contains(target))) return
+  openMenu.value = ''
+}
+
+function bindGlobalListeners(active: boolean) {
+  if (active) {
+    document.addEventListener('mousedown', onDocMouseDown, true)
+    window.addEventListener('resize', placeMenu)
+    window.addEventListener('scroll', placeMenu, true)
+  } else {
+    document.removeEventListener('mousedown', onDocMouseDown, true)
+    window.removeEventListener('resize', placeMenu)
+    window.removeEventListener('scroll', placeMenu, true)
+  }
+}
+
+watch(
+  () => openMenu.value,
+  async (key) => {
+    bindGlobalListeners(key !== '')
+    if (!key) return
+    await nextTick()
+    placeMenu()
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => bindGlobalListeners(false))
 
 const emit = defineEmits<{
   addFeed: []
