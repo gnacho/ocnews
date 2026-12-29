@@ -23,7 +23,7 @@
             · {{ $gettext('full article not available — open the original') }}
           </span>
         </p>
-        <span data-testid="reader-actions" style="display: flex; align-items: center; gap: 6px; flex-shrink: 0">
+        <span data-testid="reader-actions" style="display: flex; align-items: center; gap: 10px; flex-shrink: 0">
           <oc-button
             v-if="!item.feedFullContent"
             color-role="secondary"
