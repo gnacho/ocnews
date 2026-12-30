@@ -116,4 +116,13 @@ describe('SettingsDialog', () => {
     await wrapper.find('[role="dialog"]').trigger('click')
     expect(wrapper.emitted('cancel')).toHaveLength(1)
   })
+
+  it('offers the full article by default switch and writes it to the model', async () => {
+    const form = makeForm()
+    const wrapper = mountDialog({ form })
+    const box = wrapper.find('input[type="checkbox"]')
+    expect(box.exists()).toBe(true)
+    await box.setValue(true)
+    expect(form.fetchFullText).toBe(true)
+  })
 })

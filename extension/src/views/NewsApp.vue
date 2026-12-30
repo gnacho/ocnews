@@ -280,7 +280,7 @@ import { credentialsRequest } from '../lib/credentials'
 import type { MarkReadTarget } from '../lib/markRead'
 import { navigateList } from '../lib/listNav'
 import { markReadItems, markReadRequest, markReadTarget } from '../lib/markRead'
-import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
+import { fetchFullOnOpen, fullBodyAction, fullBodyFailureApplies, fullBodyResult } from '../lib/fullBody'
 import { isCurrentRequest } from '../lib/request'
 import type { Notice } from '../lib/notice'
 import { failure, warning } from '../lib/notice'
@@ -351,6 +351,8 @@ const detail = ref<Item | null>(null)
 const fullBody = ref('')
 const fullLoading = ref(false)
 const fullFailed = ref(false)
+// Ajuste global: al abrir un articulo, pedir su texto completo automaticamente.
+const fetchFullText = ref(false)
 // Token de la última extracción pedida. No es reactivo a propósito: solo sirve
 // para que una respuesta tardía sepa que ya no manda (#157).
 let fullRequest = 0
@@ -440,6 +442,7 @@ useAppFavicon()
 async function loadSettings() {
   const s = await api.mySettings()
   applyThemeSettings(s)
+  fetchFullText.value = !!s.fetchFullText
   // ancho de lista persistido en el backend (tras cualquier refresco)
   applyRemoteListWidth(s.readerListWidth)
 }
@@ -515,7 +518,7 @@ const navEntries = computed<NavEntry[]>(() =>
   })
 )
 
-async function toggleFull() {
+async function toggleFull(auto = false) {
   const action = fullBodyAction({
     itemId: detail.value?.id ?? null,
     shown: !!fullBody.value,
@@ -541,15 +544,18 @@ async function toggleFull() {
     if (outcome.kind === 'stale') return
     if (outcome.kind === 'empty') {
       // La petición fue bien: esa página no tiene texto que extraer, y el resumen
-      // del feed se queda. No es un fallo.
-      notice.value = warning($gettext('No article text could be extracted from this page'))
+      // del feed se queda. No es un fallo. Con carga automática no se avisa:
+      // aparecería en cada artículo de un sitio que no se deja extraer.
+      if (!auto) notice.value = warning($gettext('No article text could be extracted from this page'))
       return
     }
     fullBody.value = outcome.body
   } catch (e) {
     if (fullBodyFailureApplies(requestedFor, detail.value?.id ?? null)) {
       fullFailed.value = true
-      notice.value = failure($gettext('Could not load the full article: ') + apiErrorDetail(e))
+      if (!auto) {
+        notice.value = failure($gettext('Could not load the full article: ') + apiErrorDetail(e))
+      }
     }
   } finally {
     // Solo la última petición manda sobre el indicador: si no, una respuesta
@@ -814,6 +820,9 @@ async function openItem(item: Item) {
   // solo cuando llega.
   sharedUrl.value = shareUrlFor(shares.value, item.id, window.location.origin)
   void ensureShares()
+  // Ajuste general: traer el articulo completo al abrirlo, salvo que el feed
+  // ya lo traiga entero (feedFullContent).
+  if (fetchFullOnOpen(fetchFullText.value, item.feedFullContent)) void toggleFull(true)
   await mutateItem(item, readOnOpenPlan(item))
 }
 
@@ -1643,6 +1652,7 @@ async function saveSettings() {
   try {
     const updated = await api.updateSettings(settingsRequest(settingsForm.value))
     applyThemeSettings(updated)
+    fetchFullText.value = !!updated.fetchFullText
     settingsOpen.value = false
   } catch (e) {
     notice.value = failure($gettext('Could not save settings: ') + apiErrorDetail(e))

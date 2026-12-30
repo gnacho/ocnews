@@ -31,6 +31,11 @@
       <select v-model="form.readerFontSize" style="width: 100%; font-size: 13px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--news-input-border); margin-bottom: 12px">
         <option v-for="n in [13, 14, 15, 16, 17, 18, 19, 20]" :key="n" :value="String(n)">{{ n }} px</option>
       </select>
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 4px; cursor: pointer">
+        <input v-model="form.fetchFullText" type="checkbox" />
+        {{ $gettext('Fetch full article by default') }}
+      </label>
+      <p style="margin: 0 0 12px; font-size: 11px; opacity: 0.6">{{ $gettext('Downloads the full text of each article when it opens, unless the feed already sends it.') }}</p>
       <label style="display: block; font-size: 12px; margin-bottom: 4px">{{ $gettext('Link cleaning') }}</label>
       <select v-model="form.linkHygiene" style="width: 100%; font-size: 13px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--news-input-border); margin-bottom: 4px">
         <option value="clean">{{ $gettext('Clean links (recommended)') }}</option>

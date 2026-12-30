@@ -80,6 +80,7 @@ export interface UserSettings {
   ntfyTopic?: string
   readerListWidth?: string
   linkHygiene?: string
+  fetchFullText?: boolean
 }
 
 // type: 0 feed, 1 folder, 2 starred, 3 all
