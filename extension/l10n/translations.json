@@ -1,4 +1,5 @@
 {
+  "en": {},
   "es": {
     "%d hour ago": [
       "hace %d hora",
@@ -79,6 +80,7 @@
     "Delete failed: ": "No se pudo eliminar: ",
     "Delete rule": "Borrar regla",
     "Deleted, but the feed list could not be refreshed: ": "Borrado, pero no se pudo actualizar la lista de feeds: ",
+    "Downloads the full text of each article when it opens, unless the feed already sends it.": "Descarga el texto completo de cada artículo al abrirlo, salvo que el feed ya lo envíe.",
     "Expand folder": "Desplegar carpeta",
     "Export OPML": "Exportar OPML",
     "Export failed: ": "No se pudo exportar: ",
@@ -89,6 +91,7 @@
     "Feed credentials": "Credenciales del feed",
     "Feed moved, but the feed list could not be refreshed: ": "Feed movido, pero no se pudo actualizar la lista de feeds: ",
     "Feeds refreshed, but the list could not be updated: ": "Feeds actualizados, pero no se pudo actualizar la lista: ",
+    "Fetch full article by default": "Traer el artículo completo por defecto",
     "Filter articles": "Filtrar artículos",
     "Filter articles…": "Filtrar artículos…",
     "Filter rules": "Reglas de filtrado",
@@ -212,6 +215,5 @@
     "just now": "ahora mismo",
     "loading full article…": "cargando el artículo completo…",
     "other feed(s)": "otra(s) fuente(s)"
-  },
-  "en": {}
+  }
 }

@@ -15,7 +15,8 @@ export function settingsForm(s: UserSettings): UserSettings {
     readerFont: s.readerFont || 'default',
     readerFontSize: s.readerFontSize || '15',
     ntfyTopic: s.ntfyTopic ?? '',
-    linkHygiene: s.linkHygiene || 'clean'
+    linkHygiene: s.linkHygiene || 'clean',
+    fetchFullText: !!s.fetchFullText
   }
 }
 
@@ -34,7 +35,8 @@ export function settingsRequest(form: UserSettings): UserSettings {
     readerFont: form.readerFont,
     readerFontSize: form.readerFontSize,
     ntfyTopic: form.ntfyTopic?.trim() ?? '',
-    linkHygiene: form.linkHygiene || 'clean'
+    linkHygiene: form.linkHygiene || 'clean',
+    fetchFullText: !!form.fetchFullText
   }
 }
 

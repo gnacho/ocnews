@@ -11,7 +11,8 @@ const stored: UserSettings = {
   readerFont: 'serif',
   readerFontSize: '19',
   ntfyTopic: 'nacho-noticias-7f3a',
-  linkHygiene: 'off'
+  linkHygiene: 'off',
+  fetchFullText: true
 }
 
 describe('settingsForm', () => {
@@ -37,7 +38,8 @@ describe('settingsForm', () => {
       readerFont: 'default',
       readerFontSize: '15',
       ntfyTopic: '',
-      linkHygiene: 'clean'
+      linkHygiene: 'clean',
+      fetchFullText: false
     })
   })
 

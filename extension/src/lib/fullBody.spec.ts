@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fullBodyAction, fullBodyFailureApplies, fullBodyResult } from './fullBody'
+import { fetchFullOnOpen, fullBodyAction, fullBodyFailureApplies, fullBodyResult } from './fullBody'
 
 describe('fullBodyAction', () => {
   it('asks for the extraction of the article on screen', () => {
@@ -108,5 +108,21 @@ describe('the sequence that caused the bug', () => {
       kind: 'fetch',
       itemId: 2
     })
+  })
+})
+
+describe('fetchFullOnOpen', () => {
+  it('fetches when the global option is on and the feed does not carry the article', () => {
+    expect(fetchFullOnOpen(true, false)).toBe(true)
+    expect(fetchFullOnOpen(true, undefined)).toBe(true)
+  })
+
+  it('leaves feeds that already send the full article alone', () => {
+    expect(fetchFullOnOpen(true, true)).toBe(false)
+  })
+
+  it('does nothing when the option is off', () => {
+    expect(fetchFullOnOpen(false, false)).toBe(false)
+    expect(fetchFullOnOpen(undefined, false)).toBe(false)
   })
 })

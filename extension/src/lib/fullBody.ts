@@ -70,3 +70,15 @@ export function fullBodyFailureApplies(
   // Sin lector abierto currentItemId es null, que nunca es === a un id.
   return currentItemId === requestedFor
 }
+
+/**
+ * Whether opening an article should fetch its full text on its own: only when
+ * the user turned the option on and the feed does not already carry the full
+ * article (the backend flags those as feedFullContent).
+ */
+export function fetchFullOnOpen(
+  enabled: boolean | undefined,
+  feedFullContent: boolean | undefined
+): boolean {
+  return !!enabled && !feedFullContent
+}

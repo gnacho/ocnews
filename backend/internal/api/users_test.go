@@ -46,3 +46,46 @@ func TestListWidthSetting(t *testing.T) {
 		t.Fatalf("ancho default debería limpiarse: %s", body)
 	}
 }
+
+// TestFetchFullTextSetting: el ajuste global de artículo completo persiste en
+// user_settings vía /api/me/settings y vuelve como booleano.
+func TestFetchFullTextSetting(t *testing.T) {
+	e := newTestEnv(t, &fakeFetcher{})
+	var got struct {
+		FetchFullText bool `json:"fetchFullText"`
+	}
+	code, body := e.do(t, "GET", "/api/me/settings", e.user, e.pass, nil)
+	if code != 200 {
+		t.Fatalf("leer settings: %d %s", code, body)
+	}
+	decode(t, body, &got)
+	if got.FetchFullText {
+		t.Fatalf("artículo completo debería empezar apagado: %s", body)
+	}
+	code, body = e.do(t, "PUT", "/api/me/settings", e.user, e.pass,
+		map[string]any{"fetchFullText": true})
+	if code != 200 {
+		t.Fatalf("activar artículo completo: %d %s", code, body)
+	}
+	decode(t, body, &got)
+	if !got.FetchFullText {
+		t.Fatalf("artículo completo no activado: %s", body)
+	}
+	code, body = e.do(t, "GET", "/api/me/settings", e.user, e.pass, nil)
+	if code != 200 {
+		t.Fatalf("releer settings: %d %s", code, body)
+	}
+	decode(t, body, &got)
+	if !got.FetchFullText {
+		t.Fatalf("artículo completo no persistido: %s", body)
+	}
+	code, body = e.do(t, "PUT", "/api/me/settings", e.user, e.pass,
+		map[string]any{"fetchFullText": false})
+	if code != 200 {
+		t.Fatalf("apagar artículo completo: %d %s", code, body)
+	}
+	decode(t, body, &got)
+	if got.FetchFullText {
+		t.Fatalf("artículo completo no apagado: %s", body)
+	}
+}
