@@ -37,7 +37,10 @@ type Proxy struct {
 	secret []byte
 	dir    string // caché en disco
 	client *http.Client
-	log    *slog.Logger
+	// media sirve audio, vídeo e imágenes grandes. Su transporte limita la
+	// espera de las cabeceras, el cuerpo dura lo que el cliente siga leyendo.
+	media *http.Client
+	log   *slog.Logger
 }
 
 // New carga (o genera) el secret en <dataDir>/imgsecret y prepara la caché.
@@ -61,6 +64,7 @@ func New(dataDir string, log *slog.Logger) (*Proxy, error) {
 		secret: secret,
 		dir:    dir,
 		client: netguard.Client(fetchTimeout),
+		media:  netguard.Client(0),
 		log:    log,
 	}, nil
 }
@@ -72,6 +76,7 @@ func NewAllowLocal(dataDir string, log *slog.Logger) (*Proxy, error) {
 		return nil, err
 	}
 	p.client = netguard.ClientAllowLocal(fetchTimeout)
+	p.media = netguard.ClientAllowLocal(0)
 	return p, nil
 }
 
@@ -113,7 +118,7 @@ func (p *Proxy) Serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case strings.HasPrefix(ct, "image/"):
-		p.serveImage(w, r, u, ct)
+		p.serveImage(w, r, u)
 	case strings.HasPrefix(ct, "audio/"), strings.HasPrefix(ct, "video/"):
 		p.serveMedia(w, r, u, ct)
 	default:
@@ -162,11 +167,28 @@ func (p *Proxy) probeContentType(ctx context.Context, u string) (string, bool) {
 	return "", false
 }
 
+// sandboxCSP acompaña a todo lo que pasa por el proxy, que responde desde el
+// dominio de OpenCloud: si se abre directamente, el navegador lo trata como un
+// documento de otro origen y sin scripts. No afecta a <img>, <audio> ni <video>.
+const sandboxCSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; media-src 'self'; sandbox"
+
+// setSafeHeaders: sin adivinar el tipo, aislado si se abre directamente, y los
+// SVG se descargan en vez de abrirse como documento.
+func setSafeHeaders(h http.Header, ct string) {
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", sandboxCSP)
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	if strings.HasPrefix(ct, "image/svg") {
+		h.Set("Content-Disposition", "attachment")
+	}
+}
+
 // serveImage: imagen con caché en disco (comportamiento original).
-func (p *Proxy) serveImage(w http.ResponseWriter, r *http.Request, u, ct string) {
+func (p *Proxy) serveImage(w http.ResponseWriter, r *http.Request, u string) {
 	base := filepath.Join(p.dir, cachePath(u))
 	if cachedCT, err := os.ReadFile(base + ".ct"); err == nil { // #nosec G304,G703 -- nombre sha256 de la URL firmada
-		if img, err := os.ReadFile(base); err == nil { // #nosec G304,G703 -- nombre sha256 de la URL firmada
+		// Un fichero de maxImageBytes exactos lo dejó cortado una versión anterior.
+		if img, err := os.ReadFile(base); err == nil && len(img) < maxImageBytes && strings.HasPrefix(string(cachedCT), "image/") { // #nosec G304,G703 -- nombre sha256 de la URL firmada
 			p.respond(w, string(cachedCT), img)
 			return
 		}
@@ -187,7 +209,9 @@ func (p *Proxy) serveImage(w http.ResponseWriter, r *http.Request, u, ct string)
 		http.Error(w, "no disponible", http.StatusBadGateway)
 		return
 	}
-	if ct2 := strings.ToLower(resp.Header.Get("Content-Type")); !strings.HasPrefix(ct2, "image/") {
+	// El tipo es el del cuerpo recibido, no el del sondeo: pueden diferir.
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if !strings.HasPrefix(ct, "image/") {
 		http.Error(w, "no es una imagen", http.StatusUnsupportedMediaType)
 		return
 	}
@@ -196,7 +220,11 @@ func (p *Proxy) serveImage(w http.ResponseWriter, r *http.Request, u, ct string)
 		http.Error(w, "no disponible", http.StatusBadGateway)
 		return
 	}
-	_ = os.WriteFile(base, img, 0o600) // #nosec G703 -- nombre sha256 de la URL firmada
+	if len(img) >= maxImageBytes {
+		p.serveMedia(w, r, u, ct) // demasiado grande para la caché
+		return
+	}
+	_ = os.WriteFile(base, img, 0o600)              // #nosec G703 -- nombre sha256 de la URL firmada
 	_ = os.WriteFile(base+".ct", []byte(ct), 0o600) // #nosec G703 -- nombre sha256 de la URL firmada
 	p.respond(w, ct, img)
 }
@@ -213,7 +241,7 @@ func (p *Proxy) serveMedia(w http.ResponseWriter, r *http.Request, u, ct string)
 	if rng := r.Header.Get("Range"); rng != "" {
 		req.Header.Set("Range", rng)
 	}
-	resp, err := p.client.Do(req) // #nosec G704 -- cliente netguard, bloquea IPs privadas y loopback
+	resp, err := p.media.Do(req) // #nosec G704 -- cliente netguard, bloquea IPs privadas y loopback
 	if err != nil {
 		p.log.Debug("imgproxy media falló", "url", u, "err", err)
 		http.Error(w, "no disponible", http.StatusBadGateway)
@@ -227,6 +255,7 @@ func (p *Proxy) serveMedia(w http.ResponseWriter, r *http.Request, u, ct string)
 
 	h := w.Header()
 	h.Set("Content-Type", ct)
+	setSafeHeaders(h, ct)
 	h.Set("Accept-Ranges", "bytes")
 	if cr := resp.Header.Get("Content-Range"); cr != "" {
 		h.Set("Content-Range", cr)
@@ -241,6 +270,7 @@ func (p *Proxy) serveMedia(w http.ResponseWriter, r *http.Request, u, ct string)
 
 func (p *Proxy) respond(w http.ResponseWriter, ct string, img []byte) {
 	w.Header().Set("Content-Type", ct)
+	setSafeHeaders(w.Header(), ct)
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(img) // #nosec G705 -- solo bytes de imagen con content-type image/* validado
