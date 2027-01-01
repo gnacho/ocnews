@@ -10,8 +10,35 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"syscall"
 	"time"
 )
+
+// extraBlocked: rangos internos que los métodos de net.IP no cubren: CGNAT,
+// reservados y los prefijos IPv6 que llevan dentro una IPv4 (NAT64, 6to4, Teredo).
+var extraBlocked = mustCIDRs(
+	"0.0.0.0/8",
+	"100.64.0.0/10",
+	"192.0.0.0/24",
+	"198.18.0.0/15",
+	"240.0.0.0/4",
+	"64:ff9b::/96",
+	"64:ff9b:1::/48",
+	"2002::/16",
+	"2001::/32",
+)
+
+func mustCIDRs(cidrs ...string) []*net.IPNet {
+	out := make([]*net.IPNet, 0, len(cidrs))
+	for _, c := range cidrs {
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			panic(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}
 
 // isBlockedIP decide si una IP no debe alcanzarse (SSRF).
 func isBlockedIP(ip net.IP) bool {
@@ -24,21 +51,42 @@ func isBlockedIP(ip net.IP) bool {
 	}
 	// IPv4-mapped IPv6 (::ffff:a.b.c.d) → analizar la IPv4 subyacente
 	if v4 := ip.To4(); v4 != nil {
-		return v4.IsLoopback() || v4.IsPrivate() || v4.IsLinkLocalUnicast() ||
-			v4.IsLinkLocalMulticast() || v4.IsUnspecified() || v4.IsMulticast()
+		if v4.IsLoopback() || v4.IsPrivate() || v4.IsLinkLocalUnicast() ||
+			v4.IsLinkLocalMulticast() || v4.IsUnspecified() || v4.IsMulticast() {
+			return true
+		}
+		ip = v4
+	}
+	for _, n := range extraBlocked {
+		if n.Contains(ip) {
+			return true
+		}
 	}
 	// Metadata de cloud (169.254.169.254) y rangos reservados habituales
 	// (ya cubiertos por IsLinkLocalUnicast para 169.254/16).
 	return false
 }
 
+// controlBlocked comprueba la IP a la que se conecta de verdad. El nombre puede
+// resolver a otra distinta entre la comprobación previa y la conexión.
+func controlBlocked(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return fmt.Errorf("dirección inválida %q: %w", address, err)
+	}
+	if isBlockedIP(net.ParseIP(host)) {
+		return fmt.Errorf("destino bloqueado (SSRF): %s", address)
+	}
+	return nil
+}
+
 // SafeTransport devuelve un http.Transport con protección SSRF y un
 // timeout de dial razonable.
 func SafeTransport() *http.Transport {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: controlBlocked}
 	return &http.Transport{
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			d := net.Dialer{Timeout: 10 * time.Second}
 			host, _, err := net.SplitHostPort(addr)
 			if err != nil {
 				return nil, fmt.Errorf("dirección inválida %q: %w", addr, err)
@@ -52,11 +100,12 @@ func SafeTransport() *http.Transport {
 					}
 				}
 			}
-			return d.DialContext(ctx, network, addr)
+			return dialer.DialContext(ctx, network, addr)
 		},
-		MaxIdleConns:        20,
-		IdleConnTimeout:     60 * time.Second,
-		TLSHandshakeTimeout: 10 * time.Second,
+		MaxIdleConns:          20,
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
 	}
 }
 
