@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+vi.mock('./updateNotice', () => ({ useUpdateNotice: vi.fn() }))
+
 vi.mock('vue3-gettext', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useGettext: () => ({ $gettext: (message: string) => message })

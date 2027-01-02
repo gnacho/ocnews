@@ -9,10 +9,12 @@ import { RouteRecordRaw } from 'vue-router'
 import { computed } from 'vue'
 import { useGettext } from 'vue3-gettext'
 import translations from '../l10n/translations.json'
+import { useUpdateNotice } from './updateNotice'
 
 export default defineWebApplication({
   setup() {
     const { $gettext } = useGettext()
+    useUpdateNotice('/index.php/apps/news/api/v1-3', $gettext)
 
     const appInfo = {
       id: 'news',
