@@ -178,6 +178,7 @@
     "Scraper…": "Selector…",
     "Search articles": "Buscar artículos",
     "Search articles…": "Buscar artículos…",
+    "See changes": "Ver cambios",
     "Select a feed": "Seleccionar un feed",
     "Serif": "Con serifa",
     "Settings": "Ajustes",
@@ -198,6 +199,7 @@
     "Subscriptions": "Suscripciones",
     "System": "Sistema",
     "That page was read, but it does not link to any feed": "Esa página se ha leído, pero no enlaza ningún feed",
+    "The update of ocapps to %{to} failed. Check the server.": "La actualización de ocapps a la %{to} ha fallado. Revisa el servidor.",
     "These articles have a public link that needs no password. Anyone holding the link can read them.": "Estos artículos tienen un enlace público que no pide contraseña. Cualquiera que lo tenga puede leerlos.",
     "This feed has no password stored. Leaving the field empty sends the username with an empty password.": "Este feed no tiene ninguna contraseña guardada. Si dejas el campo vacío se manda el usuario con la contraseña vacía.",
     "This feed requires authentication (username and password)": "Este feed requiere autenticación (usuario y contraseña)",
@@ -214,6 +216,8 @@
     "https://site.example/feed": "https://ejemplo.com/feed",
     "just now": "ahora mismo",
     "loading full article…": "cargando el artículo completo…",
+    "ocapps could not be updated to %{to}. Version %{from} is running again.": "ocapps no se ha podido actualizar a la %{to}. Vuelve a funcionar la versión %{from}.",
+    "ocapps was updated from %{from} to %{to}.": "ocapps se ha actualizado de la %{from} a la %{to}.",
     "other feed(s)": "otra(s) fuente(s)"
   }
 }
